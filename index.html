@@ -1,1688 +1,1724 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Simulador y Diagrama del Robot Balancín ESP32-S3</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>Balancín ESP32-S3 · PID continuo</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
     rel="stylesheet"
   />
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', 'sans-serif'],
-            mono: ['JetBrains Mono', 'monospace'],
-          },
-          colors: {
-            lab: {
-              bg: '#0b101b',
-              panel: '#111827',
-              card: '#162033',
-              border: '#25334d',
-              accent: '#38bdf8',
-              emerald: '#10b981',
-              amber: '#f59e0b',
-              rose: '#f43f5e',
-              violet: '#a78bfa',
-              text: '#e2e8f0',
-              muted: '#94a3b8',
-            },
-          },
-        },
-      },
-    };
-  </script>
   <style>
+    /* Tokens de diseño adaptativos (claro / oscuro según preferencia del sistema) */
+    :root {
+      --bg: #f4f6f9;
+      --fg: #131c2e;
+      --cd: #ffffff;
+      --cd2: #f8fafc;
+      --ln: #d3dbe6;
+      --mu: #5a6678;
+      --ac: #0f766e;
+      --ac-bg: rgba(15, 118, 110, 0.12);
+      --rd: #c8322b;
+      --rd-bg: rgba(200, 50, 43, 0.12);
+      --bl: #2563eb;
+      --bl-bg: rgba(37, 99, 235, 0.12);
+      --am: #b45309;
+      --am-bg: rgba(180, 83, 9, 0.12);
+      --vi: #6d28d9;
+      --shadow: 0 4px 16px rgba(19, 28, 46, 0.06);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0c1118;
+        --fg: #e5ecf5;
+        --cd: #141c26;
+        --cd2: #192330;
+        --ln: #273445;
+        --mu: #94a3b8;
+        --ac: #2dd4bf;
+        --ac-bg: rgba(45, 212, 191, 0.14);
+        --rd: #f87171;
+        --rd-bg: rgba(248, 113, 113, 0.15);
+        --bl: #60a5fa;
+        --bl-bg: rgba(96, 165, 250, 0.15);
+        --am: #fbbf24;
+        --am-bg: rgba(251, 191, 36, 0.15);
+        --vi: #a78bfa;
+        --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      }
+    }
+
     * {
       box-sizing: border-box;
     }
-    body {
-      background-color: #0b101b;
-      color: #e2e8f0;
-      font-family: 'Inter', system-ui, sans-serif;
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
       overflow-x: hidden;
     }
-    .font-mono-code {
+
+    code, pre, .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Encabezado de navegación */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--cd);
+      border-bottom: 1px solid var(--ln);
+      box-shadow: var(--shadow);
+    }
+
+    .hdr-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .pill-law {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--bl-bg);
+      color: var(--bl);
+      border: 1px solid color-mix(in srgb, var(--bl) 35%, transparent);
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--mu);
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fg);
+      background: var(--cd2);
+      border: 1px solid var(--ln);
+      border-radius: 9px;
+      padding: 7px 12px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+    }
+
+    button:hover {
+      border-color: var(--ac);
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.active, button.pri {
+      background: var(--ac);
+      border-color: var(--ac);
+      color: #061312;
+    }
+
+    @media (prefers-color-scheme: light) {
+      button.active, button.pri {
+        color: #ffffff;
+      }
+    }
+
+    button.warn {
+      background: var(--am-bg);
+      border-color: color-mix(in srgb, var(--am) 45%, transparent);
+      color: var(--am);
+    }
+
+    button.danger {
+      background: var(--rd-bg);
+      border-color: color-mix(in srgb, var(--rd) 45%, transparent);
+      color: var(--rd);
+    }
+
+    main {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 14px 16px 28px;
+    }
+
+    section[hidden] {
+      display: none !important;
+    }
+
+    .card {
+      background: var(--cd);
+      border: 1px solid var(--ln);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Layout del simulador: columna lateral izquierda sticky + columna derecha */
+    .sim-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (min-width: 980px) {
+      .sim-layout {
+        grid-template-columns: 360px minmax(0, 1fr);
+      }
+      .sim-sidebar {
+        position: sticky;
+        top: 74px;
+        max-height: calc(100vh - 90px);
+        overflow-y: auto;
+        scrollbar-width: thin;
+      }
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .btn-row button {
+      flex: 1 1 auto;
+      padding: 7px 9px;
+      font-size: 12px;
+    }
+
+    .grp-title {
+      margin: 12px 0 6px;
+      padding-top: 10px;
+      border-top: 1px solid var(--ln);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ac);
+    }
+
+    .grp-title:first-of-type {
+      margin-top: 4px;
+      padding-top: 0;
+      border-top: none;
+    }
+
+    .param-row {
+      display: grid;
+      grid-template-columns: 1fr 78px;
+      gap: 3px 8px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .param-row label {
+      grid-column: 1 / 3;
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--mu);
+    }
+
+    .param-row label span.val {
+      color: var(--fg);
+      font-weight: 600;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--ac);
+      cursor: pointer;
+      margin: 0;
+    }
+
+    input[type="number"] {
+      width: 100%;
       font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--fg);
+      background: var(--cd2);
+      border: 1px solid var(--ln);
+      border-radius: 7px;
+      padding: 3px 6px;
+      text-align: right;
     }
-    /* Estilo limpio para sliders de instrumentación */
-    input[type='range'].lab-slider {
-      -webkit-appearance: none;
-      appearance: none;
+
+    /* Columna derecha del simulador */
+    .sim-main {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--ln);
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--ln);
+      background: var(--cd2);
+      color: var(--fg);
+    }
+
+    .badge.ok {
+      background: var(--ac-bg);
+      border-color: color-mix(in srgb, var(--ac) 45%, transparent);
+      color: var(--ac);
+    }
+
+    .badge.err {
+      background: var(--rd-bg);
+      border-color: color-mix(in srgb, var(--rd) 45%, transparent);
+      color: var(--rd);
+    }
+
+    .badge.warn {
+      background: var(--am-bg);
+      border-color: color-mix(in srgb, var(--am) 45%, transparent);
+      color: var(--am);
+    }
+
+    canvas.sim-canvas {
       width: 100%;
-      height: 6px;
-      background: #1e293b;
-      border-radius: 999px;
-      outline: none;
-    }
-    input[type='range'].lab-slider::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 16px;
-      height: 16px;
-      border-radius: 999px;
-      background: #38bdf8;
-      border: 2px solid #0b101b;
-      cursor: pointer;
-      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
-      transition: transform 0.12s ease, background-color 0.12s ease;
-    }
-    input[type='range'].lab-slider::-webkit-slider-thumb:hover {
-      transform: scale(1.12);
-      background: #7dd3fc;
-    }
-    input[type='range'].lab-slider::-moz-range-thumb {
-      width: 16px;
-      height: 16px;
-      border-radius: 999px;
-      background: #38bdf8;
-      border: 2px solid #0b101b;
-      cursor: pointer;
-    }
-    .block-node {
-      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
-    }
-    .block-node:hover,
-    .block-node.active-node {
-      transform: translateY(-2px);
-      border-color: #38bdf8;
-      background-color: #1a2842;
-      box-shadow: 0 10px 25px -10px rgba(56, 189, 248, 0.35);
-    }
-    canvas {
       display: block;
+      background: var(--cd2);
+      border: 1px solid var(--ln);
+      border-radius: 10px;
+    }
+
+    #cv-robot {
+      height: 220px;
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 760px) {
+      .charts-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .chart-box {
+      background: var(--cd2);
+      border: 1px solid var(--ln);
+      border-radius: 10px;
+      padding: 8px;
+    }
+
+    .chart-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--mu);
+      margin-bottom: 4px;
+    }
+
+    canvas.chart-cv {
       width: 100%;
+      height: 132px;
+      background: var(--cd);
+      border: 1px solid var(--ln);
+      border-radius: 7px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+      gap: 8px;
+    }
+
+    .kpi {
+      background: var(--cd2);
+      border: 1px solid var(--ln);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .kpi small {
+      display: block;
+      font-size: 11px;
+      color: var(--mu);
+    }
+
+    .kpi strong {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .ro-line {
+      font-size: 11.5px;
+      color: var(--mu);
+      margin-top: 8px;
+    }
+
+    /* Diagrama de 10 etapas */
+    .diag-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (min-width: 980px) {
+      .diag-layout {
+        grid-template-columns: 1.35fr 1fr;
+      }
+    }
+
+    .stages-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 10px;
+    }
+
+    .stage-card {
+      text-align: left;
+      background: var(--cd2);
+      border: 1px solid var(--ln);
+      border-radius: 12px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .stage-card:hover {
+      border-color: var(--ac);
+    }
+
+    .stage-card.sel {
+      background: var(--ac-bg);
+      border-color: var(--ac);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ac) 30%, transparent);
+    }
+
+    .stage-num {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ac);
+      margin-bottom: 2px;
+    }
+
+    .stage-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+
+    .stage-sub {
+      font-size: 11px;
+      color: var(--mu);
+      margin-top: 3px;
+    }
+
+    pre.eq-box {
+      background: var(--cd2);
+      border: 1px solid var(--ln);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-x: auto;
+      margin: 8px 0;
+      color: var(--fg);
+    }
+
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .tag {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 7px;
+      background: var(--cd2);
+      border: 1px solid var(--ln);
+      color: var(--fg);
+    }
+
+    /* Apuntes técnicos */
+    .notes-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 900px) {
+      .notes-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .notes-card h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      color: var(--ac);
+    }
+
+    .notes-card h4 {
+      margin: 10px 0 4px;
+      font-size: 13px;
+      color: var(--fg);
+    }
+
+    .notes-card p {
+      margin: 0 0 8px;
+      font-size: 13px;
+      color: var(--fg);
+    }
+
+    .notes-card ul {
+      margin: 4px 0 8px;
+      padding-left: 18px;
+      font-size: 13px;
+    }
+
+    .notes-card li {
+      margin-bottom: 4px;
+    }
+
+    table.ref-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 6px;
+    }
+
+    table.ref-tbl th,
+    table.ref-tbl td {
+      border: 1px solid var(--ln);
+      padding: 6px 8px;
+      text-align: left;
+    }
+
+    table.ref-tbl th {
+      background: var(--cd2);
+      font-weight: 700;
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col">
-  <!-- Encabezado superior del laboratorio -->
-  <header class="border-b border-lab-border bg-lab-panel/90 backdrop-blur sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-      <div class="flex items-start sm:items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/40 flex items-center justify-center shrink-0">
-          <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="18" r="3" />
-            <path d="M12 15V5" />
-            <path d="M8 8l4-4 4 4" />
-            <path d="M5 18h14" />
-          </svg>
+<body>
+  <header>
+    <div class="hdr-inner">
+      <div class="brand">
+        <div class="brand-title">
+          <span>Balancín ESP32-S3 · PID continuo</span>
+          <span class="pill-law mono">u(t) = Kp·e(t) + Ki·∫e(τ)dτ + Kd·de/dt</span>
         </div>
-        <div>
-          <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">
-              Simulador y Diagrama del Robot Balancín ESP32-S3
-            </h1>
-            <span class="text-[11px] font-mono-code px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30">
-              Control Automático • PID + Kalman
-            </span>
-          </div>
-          <p class="text-xs text-lab-muted mt-0.5">
-            Péndulo invertido sobre ruedas • MPU6050 • TB6612FNG • Encoders Hall • Compensación de zona muerta
-          </p>
+        <div class="brand-sub">
+          Kalman [θ, b] + compuerta <code>acel_confiable</code> · Paso <code>dt</code> medido · TB6612FNG (<code>PWM_MINIMO=20</code>, <code>U_MAX=235</code>, <code>UI_MAX=120</code>, <code>τ_D=8 ms</code>)
         </div>
       </div>
 
-      <!-- Pestañas principales de navegación -->
-      <nav class="flex items-center gap-2 bg-lab-bg p-1 rounded-xl border border-lab-border self-start lg:self-auto" role="tablist">
-        <button
-          id="tab-diagrama"
-          role="tab"
-          aria-selected="true"
-          onclick="switchTab('diagrama')"
-          class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 bg-sky-500 text-slate-950 shadow"
-        >
-          <span>1. Diagrama del Modelado Exacto</span>
-        </button>
-        <button
-          id="tab-simulador"
-          role="tab"
-          aria-selected="false"
-          onclick="switchTab('simulador')"
-          class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 text-lab-muted hover:text-white"
-        >
-          <span>2. Simulador Interactivo Manipulable</span>
-        </button>
-      </nav>
+      <div class="tabs" role="tablist">
+        <button id="btn-tab-sim" class="active" data-tab="sim">Simulador</button>
+        <button id="btn-tab-diag" data-tab="diag">Diagrama</button>
+        <button id="btn-tab-notes" data-tab="notes">Apuntes</button>
+      </div>
     </div>
   </header>
 
-  <!-- Contenedor principal -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
-    <!-- =================================================================== -->
-    <!-- PESTAÑA 1: DIAGRAMA DEL MODELADO EXACTO                              -->
-    <!-- =================================================================== -->
-    <section id="view-diagrama" role="tabpanel" aria-labelledby="tab-diagrama" class="space-y-6">
-      <!-- Banner introductorio de arquitectura -->
-      <div class="bg-lab-panel border border-lab-border rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h2 class="text-sm sm:text-base font-semibold text-white">
-            Arquitectura de Lazos y Bloques del Firmware (ESP32-S3)
-          </h2>
-          <p class="text-xs sm:text-sm text-lab-muted mt-1">
-            Haz clic o pasa el cursor sobre cualquier bloque funcional para inspeccionar su modelo matemático, variables en código (<span class="font-mono-code text-sky-300">angle_kalman</span>, <span class="font-mono-code text-sky-300">uTotal</span>, <span class="font-mono-code text-sky-300">pwmDesdeU</span>) y límites implementados.
-          </p>
-        </div>
-        <div class="flex flex-wrap gap-2 text-xs font-mono-code shrink-0">
-          <span class="px-2.5 py-1 rounded-lg bg-lab-card border border-lab-border text-emerald-300">UI_MAX = 120</span>
-          <span class="px-2.5 py-1 rounded-lg bg-lab-card border border-lab-border text-amber-300">TAU_D = 0.008 s</span>
-          <span class="px-2.5 py-1 rounded-lg bg-lab-card border border-lab-border text-sky-300">U_MAX = 235</span>
-          <span class="px-2.5 py-1 rounded-lg bg-lab-card border border-lab-border text-rose-300">PWM_MIN = 20</span>
-        </div>
-      </div>
-
-      <!-- Layout principal: Diagrama interactivo + Tarjeta inspectora -->
-      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <!-- Columna del diagrama de bloques (7 cols en xl) -->
-        <div class="xl:col-span-7 bg-lab-panel border border-lab-border rounded-2xl p-4 sm:p-6 space-y-5">
-          <!-- Conexión SVG de lazos y realimentación -->
-          <div class="relative bg-lab-bg/80 border border-lab-border rounded-2xl p-4 sm:p-5 overflow-hidden">
-            <div class="flex items-center justify-between mb-4">
-              <span class="text-[11px] font-mono-code uppercase tracking-wider text-sky-400">
-                Lazo de Control Multivariable • Frecuencia Objetivo 200 Hz (Ts = 5 ms)
-              </span>
-              <span class="text-[11px] font-mono-code text-lab-muted">Clic en un bloque</span>
-            </div>
-
-            <!-- Fila superior: Medición y Estimación -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch">
-              <button
-                type="button"
-                data-node="mpu"
-                onmouseenter="selectNode('mpu')"
-                onclick="selectNode('mpu')"
-                class="block-node active-node text-left bg-lab-card border border-lab-border rounded-xl p-3.5 cursor-pointer"
-              >
-                <div class="flex items-center justify-between">
-                  <span class="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300">SENSOR IMU</span>
-                  <span class="text-[10px] font-mono-code text-lab-muted">I2C 400kHz</span>
-                </div>
-                <div class="text-sm font-semibold text-white mt-2">MPU6050 + U, V, W</div>
-                <p class="text-[11px] text-lab-muted mt-1 leading-relaxed">
-                  Acelerómetro (±2g) y giroscopio (±250°/s) proyectados en base ortonormal <span class="font-mono-code text-slate-300">U, V, W</span>.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                data-node="kalman"
-                onmouseenter="selectNode('kalman')"
-                onclick="selectNode('kalman')"
-                class="block-node text-left bg-lab-card border border-lab-border rounded-xl p-3.5 cursor-pointer"
-              >
-                <div class="flex items-center justify-between">
-                  <span class="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">ESTIMADOR 2D</span>
-                  <span class="text-[10px] font-mono-code text-lab-muted">[θ, b]</span>
-                </div>
-                <div class="text-sm font-semibold text-white mt-2">Filtro de Kalman</div>
-                <p class="text-[11px] text-lab-muted mt-1 leading-relaxed">
-                  Estima <span class="font-mono-code text-slate-300">angle_kalman</span> y sesgo <span class="font-mono-code text-slate-300">bias</span>; filtra <span class="font-mono-code text-slate-300">rate_kalman</span>.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                data-node="posvel"
-                onmouseenter="selectNode('posvel')"
-                onclick="selectNode('posvel')"
-                class="block-node text-left bg-lab-card border border-lab-border rounded-xl p-3.5 cursor-pointer"
-              >
-                <div class="flex items-center justify-between">
-                  <span class="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300">LAZO EXTERNO</span>
-                  <span class="text-[10px] font-mono-code text-lab-muted">sat ±5°</span>
-                </div>
-                <div class="text-sm font-semibold text-white mt-2">Posición / Vel (Kx, Kv)</div>
-                <p class="text-[11px] text-lab-muted mt-1 leading-relaxed">
-                  Corrige <span class="font-mono-code text-slate-300">setpoint</span> usando <span class="font-mono-code text-slate-300">pos_actual</span> y <span class="font-mono-code text-slate-300">vel_lineal</span>.
-                </p>
-              </button>
-            </div>
-
-            <!-- Indicador de flujo hacia el controlador -->
-            <div class="flex items-center justify-around py-2.5 text-xs font-mono-code text-sky-400">
-              <span>↓ θ_acc, ω_gyro</span>
-              <span>↓ θ_hat, θ_dot</span>
-              <span>↓ θ_c ∈ [-5°, +5°]</span>
-            </div>
-
-            <!-- Fila media: Control PID y Control Diferencial -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
-              <button
-                type="button"
-                data-node="pid"
-                onmouseenter="selectNode('pid')"
-                onclick="selectNode('pid')"
-                class="block-node text-left bg-lab-card border border-lab-border rounded-xl p-3.5 cursor-pointer"
-              >
-                <div class="flex items-center justify-between">
-                  <span class="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">CONTROLADOR</span>
-                  <span class="text-[10px] font-mono-code text-lab-muted">sat ±235</span>
-                </div>
-                <div class="text-sm font-semibold text-white mt-2">PID Discreto + Anti-Windup</div>
-                <p class="text-[11px] text-lab-muted mt-1 leading-relaxed">
-                  Calcula <span class="font-mono-code text-slate-300">uP, uI, uD</span> con <span class="font-mono-code text-slate-300">UI_MAX=120</span> y <span class="font-mono-code text-slate-300">TAU_D=0.008s</span> → <span class="font-mono-code text-slate-300">uTotal</span>.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                data-node="yaw"
-                onmouseenter="selectNode('yaw')"
-                onclick="selectNode('yaw')"
-                class="block-node text-left bg-lab-card border border-lab-border rounded-xl p-3.5 cursor-pointer"
-              >
-                <div class="flex items-center justify-between">
-                  <span class="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300">DIFERENCIAL</span>
-                  <span class="text-[10px] font-mono-code text-lab-muted">sat ±40</span>
-                </div>
-                <div class="text-sm font-semibold text-white mt-2">Control Diferencial (Kp_yaw)</div>
-                <p class="text-[11px] text-lab-muted mt-1 leading-relaxed">
-                  Compensa diferencia <span class="font-mono-code text-slate-300">encA - encB</span> para repartir <span class="font-mono-code text-slate-300">uA</span> y <span class="font-mono-code text-slate-300">uB</span>.
-                </p>
-              </button>
-            </div>
-
-            <!-- Flujo hacia actuación y planta -->
-            <div class="flex items-center justify-around py-2.5 text-xs font-mono-code text-emerald-400">
-              <span>↓ uTotal ∈ [-235, 235]</span>
-              <span>↓ u_yaw ∈ [-40, 40]</span>
-            </div>
-
-            <!-- Fila inferior: Driver + Motores y Planta Física -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
-              <button
-                type="button"
-                data-node="driver"
-                onmouseenter="selectNode('driver')"
-                onclick="selectNode('driver')"
-                class="block-node text-left bg-lab-card border border-lab-border rounded-xl p-3.5 cursor-pointer"
-              >
-                <div class="flex items-center justify-between">
-                  <span class="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300">ACTUACIÓN</span>
-                  <span class="text-[10px] font-mono-code text-lab-muted">PWM_MIN = 20</span>
-                </div>
-                <div class="text-sm font-semibold text-white mt-2">TB6612FNG + Motores Amarillos</div>
-                <p class="text-[11px] text-lab-muted mt-1 leading-relaxed">
-                  Convierte <span class="font-mono-code text-slate-300">uA, uB</span> mediante <span class="font-mono-code text-slate-300">pwmDesdeU()</span> compensando zona muerta.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                data-node="plant"
-                onmouseenter="selectNode('plant')"
-                onclick="selectNode('plant')"
-                class="block-node text-left bg-lab-card border border-lab-border rounded-xl p-3.5 cursor-pointer"
-              >
-                <div class="flex items-center justify-between">
-                  <span class="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300">PLANTA FÍSICA</span>
-                  <span class="text-[10px] font-mono-code text-lab-muted">Caída &gt; 45°</span>
-                </div>
-                <div class="text-sm font-semibold text-white mt-2">Péndulo Invertido sobre Ruedas</div>
-                <p class="text-[11px] text-lab-muted mt-1 leading-relaxed">
-                  Dinámica acoplada <span class="font-mono-code text-slate-300">(x, ẋ, θ, θ̇)</span> con realimentación a MPU6050 y encoders.
-                </p>
-              </button>
-            </div>
-
-            <!-- Barra de realimentación cerrada -->
-            <div class="mt-4 pt-3 border-t border-lab-border/80 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-code text-lab-muted">
-              <span>↺ Realimentación cerrada: [θ, θ̇] → Kalman &amp; PID | [x_A, x_B] → Encoders ISR (GPIO 10-13)</span>
-              <span class="text-sky-400">BLE UART (25 Hz)</span>
-            </div>
+  <main>
+    <!-- ===================================================================== -->
+    <!-- PESTAÑA 1: SIMULADOR                                                  -->
+    <!-- ===================================================================== -->
+    <section id="sec-sim">
+      <div class="sim-layout">
+        <!-- Columna lateral izquierda: parámetros y controles -->
+        <aside class="card sim-sidebar" aria-label="Parámetros de control y planta">
+          <div class="btn-row">
+            <button id="btn-arm" class="pri">Desarmar</button>
+            <button id="btn-reset">Reiniciar</button>
+            <button id="btn-pause">Pausa</button>
+            <button id="btn-preset" class="warn">Preset real</button>
           </div>
 
-          <!-- Resumen rápido de reglas y protecciones en firmware -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div class="bg-lab-card/80 border border-lab-border rounded-xl p-3">
-              <div class="font-semibold text-emerald-300">Anti-Windup Doble</div>
-              <p class="text-lab-muted mt-1">
-                Limita <span class="font-mono-code text-slate-200">|u_I| ≤ 120</span> y frena acumulación cuando <span class="font-mono-code text-slate-200">|uPrev| ≥ 235</span> empujando igual que el error.
-              </p>
-            </div>
-            <div class="bg-lab-card/80 border border-lab-border rounded-xl p-3">
-              <div class="font-semibold text-amber-300">Filtro Derivativo τ_D</div>
-              <p class="text-lab-muted mt-1">
-                Suaviza <span class="font-mono-code text-slate-200">rate_kalman</span> con <span class="font-mono-code text-slate-200">τ_D = 0.008 s</span> para evitar amplificar ruido de giroscopio.
-              </p>
-            </div>
-            <div class="bg-lab-card/80 border border-lab-border rounded-xl p-3">
-              <div class="font-semibold text-rose-300">Seguridad Operativa</div>
-              <p class="text-lab-muted mt-1">
-                Armado permitido si <span class="font-mono-code text-slate-200">|θ - θ_r| ≤ 15°</span>; desarme automático si <span class="font-mono-code text-slate-200">|θ_kalman| &gt; 45°</span>.
-              </p>
-            </div>
+          <div class="btn-row">
+            <button id="btn-push-neg" class="danger">Empujón −</button>
+            <button id="btn-push-pos" class="danger">Empujón +</button>
           </div>
-        </div>
 
-        <!-- Columna derecha: Tarjeta detallada del bloque seleccionado (5 cols en xl) -->
-        <aside id="node-inspector" class="xl:col-span-5 bg-lab-panel border border-lab-border rounded-2xl p-5 space-y-4">
-          <!-- Contenido poblado dinámicamente por JS -->
+          <div class="param-row">
+            <label for="sl-imp">
+              <span>Magnitud empujón</span>
+              <span id="lbl-imp" class="val mono">60 °/s</span>
+            </label>
+            <input id="sl-imp" type="range" min="15" max="240" step="5" value="60" />
+            <input id="num-imp" type="number" min="15" max="240" step="5" value="60" />
+          </div>
+
+          <div id="params-container"></div>
         </aside>
-      </div>
 
-      <!-- Modelo dinámico linealizado en espacio de estados -->
-      <div class="bg-lab-panel border border-lab-border rounded-2xl p-5 sm:p-6 space-y-5">
-        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-          <div>
-            <h3 class="text-base font-bold text-white">
-              Modelo Dinámico Linealizado en Espacio de Estados y Mapeo al Firmware
-            </h3>
-            <p class="text-xs sm:text-sm text-lab-muted mt-0.5">
-              Linealización alrededor de la vertical (<span class="font-mono-code text-slate-200">sin(θ) ≈ θ</span>, <span class="font-mono-code text-slate-200">cos(θ) ≈ 1</span>) y correspondencia directa con las variables del ESP32-S3.
-            </p>
-          </div>
-          <span class="text-xs font-mono-code px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 self-start">
-            ẋ = A·x + B·u
-          </span>
-        </div>
+        <!-- Columna derecha: robot en Canvas 2D, KPIs y gráficas en tiempo real -->
+        <div class="sim-main">
+          <div class="card">
+            <div class="status-bar">
+              <div class="badges">
+                <span id="b-state" class="badge ok">ARMADO</span>
+                <span id="b-gate" class="badge ok">acel_confiable: SÍ</span>
+                <span id="b-dt" class="badge mono">dt: 5.00 ms</span>
+                <span id="b-pwm" class="badge mono">PWM: 0</span>
+              </div>
+              <span class="mono" style="font-size:11px;color:var(--mu);">
+                Armado: ±15° · Caída: &gt;45° · uTotal: ±235 · u_yaw: ±40
+              </span>
+            </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <!-- Ecuaciones matriciales -->
-          <div class="lg:col-span-6 bg-lab-bg border border-lab-border rounded-xl p-4 space-y-3 font-mono-code text-xs sm:text-[13px] text-slate-200">
-            <div class="text-sky-400 font-semibold text-xs uppercase tracking-wider">Vector de Estados y Dinámica Linealizada</div>
-            <div class="p-3 rounded-lg bg-lab-card/80 border border-lab-border/70 overflow-x-auto">
-              <div>x(t) = [ x ,  ẋ ,  θ ,  θ̇ ]ᵀ</div>
-              <div class="mt-2 text-emerald-300">(M + m)·ẍ + m·l·θ̈ = F_motor</div>
-              <div class="mt-1 text-amber-300">(I + m·l²)·θ̈ + m·l·ẍ - m·g·l·θ = 0</div>
+            <canvas id="cv-robot" class="sim-canvas"></canvas>
+
+            <div class="kpi-grid" style="margin-top:10px;">
+              <div class="kpi"><small>θ real (°)</small><strong id="k-th-real" class="mono">0.00°</strong></div>
+              <div class="kpi"><small>θ acelerómetro (°)</small><strong id="k-th-acc" class="mono">0.00°</strong></div>
+              <div class="kpi"><small>θ Kalman (°)</small><strong id="k-th-kal" class="mono">0.00°</strong></div>
+              <div class="kpi"><small>Setpoint (°)</small><strong id="k-sp" class="mono">0.00°</strong></div>
+              <div class="kpi"><small>Error e (°)</small><strong id="k-err" class="mono">0.00°</strong></div>
+              <div class="kpi"><small>uTotal (±235)</small><strong id="k-ut" class="mono">0.0</strong></div>
+              <div class="kpi"><small>e_RMS (°)</small><strong id="k-rms" class="mono">0.00°</strong></div>
+              <div class="kpi"><small>Posición (cts)</small><strong id="k-pos" class="mono">0</strong></div>
             </div>
-            <div class="p-3 rounded-lg bg-lab-card/80 border border-lab-border/70 overflow-x-auto text-xs">
-              <div>ẋ₁ = x₂</div>
-              <div>ẋ₂ = f₂(x, u)   [aceleración longitudinal acoplada]</div>
-              <div>ẋ₃ = x₄</div>
-              <div>ẋ₄ = f₄(x, u)   [aceleración angular por gravedad y par]</div>
-            </div>
-            <p class="font-sans text-xs text-lab-muted leading-relaxed">
-              Aunque el firmware ejecuta un lazo PID en cascada simplificado en lugar de multiplicar <span class="font-mono-code text-slate-300">A·x + B·u</span> con ganancias <span class="font-mono-code text-slate-300">K_LQR</span>, los cuatro estados observables coinciden con las señales medidas en el ESP32-S3.
-            </p>
+
+            <div id="ro-info" class="ro-line mono"></div>
           </div>
 
-          <!-- Tabla de mapeo Estado -> Variable de Firmware -->
-          <div class="lg:col-span-6 overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs sm:text-sm">
-              <thead>
-                <tr class="border-b border-lab-border text-lab-muted font-mono-code text-xs">
-                  <th class="py-2.5 pr-3">Estado</th>
-                  <th class="py-2.5 px-3">Significado Físico</th>
-                  <th class="py-2.5 pl-3">Variable en Firmware</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-lab-border/60">
-                <tr>
-                  <td class="py-2.5 pr-3 font-mono-code text-sky-300 font-semibold">x</td>
-                  <td class="py-2.5 px-3 text-slate-200">Desplazamiento medio de ruedas</td>
-                  <td class="py-2.5 pl-3 font-mono-code text-xs text-emerald-300">pos_actual = (encA + encB) / 2</td>
-                </tr>
-                <tr>
-                  <td class="py-2.5 pr-3 font-mono-code text-sky-300 font-semibold">ẋ (x_punto)</td>
-                  <td class="py-2.5 px-3 text-slate-200">Velocidad lineal filtrada</td>
-                  <td class="py-2.5 pl-3 font-mono-code text-xs text-emerald-300">vel_lineal (cuentas/s)</td>
-                </tr>
-                <tr>
-                  <td class="py-2.5 pr-3 font-mono-code text-amber-300 font-semibold">θ (theta)</td>
-                  <td class="py-2.5 px-3 text-slate-200">Ángulo de inclinación estimado</td>
-                  <td class="py-2.5 pl-3 font-mono-code text-xs text-emerald-300">angle_kalman (°)</td>
-                </tr>
-                <tr>
-                  <td class="py-2.5 pr-3 font-mono-code text-amber-300 font-semibold">θ̇ (theta_punto)</td>
-                  <td class="py-2.5 px-3 text-slate-200">Velocidad angular corregida</td>
-                  <td class="py-2.5 pl-3 font-mono-code text-xs text-emerald-300">rate_kalman / rate_filtrada (°/s)</td>
-                </tr>
-                <tr>
-                  <td class="py-2.5 pr-3 font-mono-code text-rose-300 font-semibold">u</td>
-                  <td class="py-2.5 px-3 text-slate-200">Esfuerzo de control y PWM</td>
-                  <td class="py-2.5 pl-3 font-mono-code text-xs text-emerald-300">uTotal, u_yaw → pwmDesdeU()</td>
-                </tr>
-              </tbody>
-            </table>
+          <div class="card">
+            <div class="charts-grid">
+              <div class="chart-box">
+                <div class="chart-head">
+                  <span>Ángulos (°): θ real, θ acel., θ Kalman, setpoint</span>
+                  <span id="leg-ang" class="mono"></span>
+                </div>
+                <canvas id="cv-ang" class="sim-canvas chart-cv"></canvas>
+              </div>
+
+              <div class="chart-box">
+                <div class="chart-head">
+                  <span>Error e(t) (°)</span>
+                  <span id="leg-err" class="mono"></span>
+                </div>
+                <canvas id="cv-err" class="sim-canvas chart-cv"></canvas>
+              </div>
+
+              <div class="chart-box">
+                <div class="chart-head">
+                  <span>Acciones continuas uP, uI, uD</span>
+                  <span id="leg-pid" class="mono"></span>
+                </div>
+                <canvas id="cv-pid" class="sim-canvas chart-cv"></canvas>
+              </div>
+
+              <div class="chart-box">
+                <div class="chart-head">
+                  <span>uTotal saturado [-235, +235]</span>
+                  <span id="leg-ut" class="mono"></span>
+                </div>
+                <canvas id="cv-ut" class="sim-canvas chart-cv"></canvas>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- =================================================================== -->
-    <!-- PESTAÑA 2: SIMULADOR INTERACTIVO MANIPULABLE                        -->
-    <!-- =================================================================== -->
-    <section id="view-simulador" role="tabpanel" aria-labelledby="tab-simulador" class="hidden space-y-6">
-      <!-- Barra superior de estado y controles físicos rápidos -->
-      <div class="bg-lab-panel border border-lab-border rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div class="flex flex-wrap items-center gap-2.5">
-          <span id="badge-armado" class="px-3 py-1 rounded-full text-xs font-mono-code font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
-            ESTADO: ARMADO
-          </span>
-          <span id="badge-caida" class="hidden px-3 py-1 rounded-full text-xs font-mono-code font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40">
-            CAÍDA DETECTADA (&gt; 45°)
-          </span>
-          <span id="badge-sat" class="px-3 py-1 rounded-full text-xs font-mono-code font-semibold bg-lab-card text-lab-muted border border-lab-border">
-            SATURACIÓN: NORMAL
-          </span>
-          <span id="badge-ts-info" class="px-3 py-1 rounded-full text-xs font-mono-code bg-sky-500/10 text-sky-300 border border-sky-500/25">
-            Ts = 5 ms (200 Hz)
-          </span>
+    <!-- ===================================================================== -->
+    <!-- PESTAÑA 2: DIAGRAMA DE 10 ETAPAS                                      -->
+    <!-- ===================================================================== -->
+    <section id="sec-diag" hidden>
+      <div class="diag-layout">
+        <div class="card">
+          <h2 style="margin:0 0 4px;font-size:16px;">Diagrama de bloques del modelado exacto (10 etapas)</h2>
+          <p style="margin:0 0 12px;font-size:12.5px;color:var(--mu);">
+            Haz clic en cualquiera de las 10 etapas para inspeccionar su ecuación matemática, variables del firmware ESP32-S3 y parámetros de configuración.
+          </p>
+          <div id="stages-grid" class="stages-grid"></div>
         </div>
 
-        <!-- Botones de interacción física -->
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onclick="applyImpulse(-7.5)"
-            class="px-3 py-2 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/40 transition cursor-pointer"
-          >
-            ← Empujón Atrás (-7.5°)
-          </button>
-          <button
-            type="button"
-            onclick="applyImpulse(7.5)"
-            class="px-3 py-2 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/40 transition cursor-pointer"
-          >
-            Empujón Adelante (+7.5°) →
-          </button>
-          <button
-            id="btn-toggle-arm"
-            type="button"
-            onclick="toggleArmed()"
-            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition cursor-pointer"
-          >
-            Desarmar Motores
-          </button>
-          <button
-            type="button"
-            onclick="resetSimulation()"
-            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-lab-card hover:bg-slate-700 text-white border border-lab-border transition cursor-pointer"
-          >
-            Reiniciar Simulación
-          </button>
-        </div>
+        <aside id="stage-inspector" class="card" aria-live="polite"></aside>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- PESTAÑA 3: APUNTES TÉCNICOS                                           -->
+    <!-- ===================================================================== -->
+    <section id="sec-notes" hidden>
+      <div class="card" style="margin-bottom:12px;">
+        <h2 style="margin:0 0 4px;font-size:17px;">Apuntes técnicos: Robot balancín ESP32-S3 con PID continuo</h2>
+        <p style="margin:0;font-size:13px;color:var(--mu);">
+          Formulación matemática, estimación de estados, lazos de control, actuación en puente H TB6612FNG, seguridad y metodología de sintonización.
+        </p>
       </div>
 
-      <!-- Grid principal: Controles manipulables (izq) + Simulación y gráficas (der) -->
-      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <!-- Panel de controles manipulables (4 cols en xl) -->
-        <div class="xl:col-span-4 bg-lab-panel border border-lab-border rounded-2xl p-4 sm:p-5 space-y-5">
-          <!-- Inclinación manual -->
-          <div class="bg-lab-bg border border-lab-border rounded-xl p-3.5 space-y-2">
-            <div class="flex items-center justify-between text-xs">
-              <label for="slider-manual-tilt" class="font-semibold text-sky-300">
-                Inclinar Manualmente (θ_físico)
-              </label>
-              <span id="val-manual-tilt" class="font-mono-code text-white font-semibold">0.0°</span>
-            </div>
-            <input
-              id="slider-manual-tilt"
-              type="range"
-              min="-35"
-              max="35"
-              step="0.5"
-              value="0"
-              oninput="setManualTilt(this.value)"
-              class="lab-slider"
-            />
-            <div class="flex justify-between text-[10px] font-mono-code text-lab-muted">
-              <span>-35° (Atrás)</span>
-              <span>0° (Vertical)</span>
-              <span>+35° (Adelante)</span>
-            </div>
-          </div>
+      <div class="notes-grid">
+        <article class="card notes-card">
+          <h3>1. Planteamiento de PID continuo con paso dt medido</h3>
+          <p>
+            El controlador calcula el esfuerzo de equilibrio mediante la ley continua:
+          </p>
+          <pre class="eq-box">u(t) = Kp·e(t) + Ki·∫₀ᵗ e(τ) dτ + Kd·(de(t)/dt)
+e(t) = θ_sp(t) − θ_Kalman(t)</pre>
+          <p>
+            A diferencia de un PID discreto en forma de velocidad o transformada <em>z</em> con periodo fijo supuesto, el firmware mide el intervalo real <code>dt</code> entre iteraciones (en segundos, acotado por <code>DT_MAX = 20 ms</code>) y evalúa la integral y la derivada con dicho <code>dt</code> medido.
+          </p>
+          <ul>
+            <li><strong>Proporcional:</strong> <code>uP = Kp · e(t)</code>.</li>
+            <li><strong>Integral con anti-windup:</strong> acumula <code>e(t)·dt</code> solo cuando no hay saturación empujando en el mismo sentido, y limita la contribución integral a <code>|uI| ≤ UI_MAX</code> (<code>UI_MAX = 120</code>).</li>
+            <li><strong>Derivativa filtrada:</strong> aplica filtro pasa-bajas de primer orden con <code>τ_D = 8 ms</code> (<code>0.008 s</code>) para evitar amplificar ruido.</li>
+          </ul>
+        </article>
 
-          <!-- Ganancias PID -->
-          <div class="space-y-3">
-            <div class="flex items-center justify-between">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Ganancias PID de Equilibrio</h3>
-              <button
-                type="button"
-                onclick="resetDefaultGains()"
-                class="text-[11px] font-mono-code text-lab-muted hover:text-sky-300 cursor-pointer"
-              >
-                Restaurar defecto
-              </button>
-            </div>
+        <article class="card notes-card">
+          <h3>2. Sensores, geometría U, V, W y Filtro de Kalman [θ, b]</h3>
+          <p>
+            El MPU6050 entrega aceleración específica y velocidad angular que se proyectan sobre los ejes calibrados <code>U</code> (arriba), <code>V</code> (adelante) y <code>W = V × U</code> (eje de cabeceo) para obtener <code>θ_acc</code> y la velocidad angular de cabeceo.
+          </p>
+          <pre class="eq-box">Predicción:  θ̂ ← θ̂ + (ω_med − b̂)·dt
+Matriz P:    propagación con Q_angle, Q_bias y dt
+Corrección:  solo si acel_confiable (||a| − 1| &lt; 0.15)
+             S = P₀₀ + R_measure,  K = P·Hᵀ / S</pre>
+          <p>
+            Cuando vibraciones o aceleraciones lineales sacan la norma de aceleración fuera de la banda confiable, <code>acel_confiable</code> bloquea la actualización por acelerómetro y el filtro confía en la integración inercial con estimación de sesgo <code>b</code>.
+          </p>
+        </article>
 
-            <!-- Kp -->
-            <div class="space-y-1">
-              <div class="flex justify-between text-xs">
-                <label for="sl-kp" class="text-slate-200 font-medium">Kp (Proporcional)</label>
-                <span id="out-kp" class="font-mono-code text-sky-300 font-semibold">18.0</span>
-              </div>
-              <input id="sl-kp" type="range" min="0" max="60" step="0.5" value="18.0" oninput="syncParams()" class="lab-slider" />
-            </div>
+        <article class="card notes-card">
+          <h3>3. Lazos externos (Kx, Kv, Kp_yaw) y TB6612FNG</h3>
+          <p>
+            Para evitar que el robot se desplace indefinidamente o gire por asimetrías de motores/encoders:
+          </p>
+          <pre class="eq-box">θ_sp = REF − sat_{[-5°, +5°]}(Kx·x_cts + 0.001·Kv·v_cts)
+uTotal = sat_{[-235, +235]}(uP + uI + uD)
+u_yaw  = sat_{[-40, +40]}(Kp_yaw·(encA − encB))</pre>
+          <p>
+            En el driver <strong>TB6612FNG</strong> se aplica compensación de zona muerta con <code>PWM_MINIMO = 20</code> para vencer fricción estática al arrancar, respetando el límite <code>U_MAX = 235</code>.
+          </p>
+        </article>
 
-            <!-- Ki -->
-            <div class="space-y-1">
-              <div class="flex justify-between text-xs">
-                <label for="sl-ki" class="text-slate-200 font-medium">Ki (Integral • UI_MAX=120)</label>
-                <span id="out-ki" class="font-mono-code text-emerald-300 font-semibold">0.0</span>
-              </div>
-              <input id="sl-ki" type="range" min="0" max="15" step="0.2" value="0.0" oninput="syncParams()" class="lab-slider" />
-            </div>
-
-            <!-- Kd -->
-            <div class="space-y-1">
-              <div class="flex justify-between text-xs">
-                <label for="sl-kd" class="text-slate-200 font-medium">Kd (Derivativo • τ_D=8ms)</label>
-                <span id="out-kd" class="font-mono-code text-amber-300 font-semibold">0.80</span>
-              </div>
-              <input id="sl-kd" type="range" min="0" max="5" step="0.05" value="0.80" oninput="syncParams()" class="lab-slider" />
-            </div>
-          </div>
-
-          <!-- Movimiento, diferencial y referencia -->
-          <div class="space-y-3 pt-3 border-t border-lab-border">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-violet-400">
-              Posición, Velocidad, Diferencial y REF
-            </h3>
-
-            <!-- REF -->
-            <div class="space-y-1">
-              <div class="flex justify-between text-xs">
-                <label for="sl-ref" class="text-slate-200 font-medium">Referencia Angular REF (°)</label>
-                <span id="out-ref" class="font-mono-code text-amber-300 font-semibold">0.0°</span>
-              </div>
-              <input id="sl-ref" type="range" min="-15" max="15" step="0.5" value="0" oninput="syncParams()" class="lab-slider" />
-            </div>
-
-            <!-- Kx -->
-            <div class="space-y-1">
-              <div class="flex justify-between text-xs">
-                <label for="sl-kx" class="text-slate-200 font-medium">Kx (Ganancia Posición)</label>
-                <span id="out-kx" class="font-mono-code text-violet-300 font-semibold">0.000</span>
-              </div>
-              <input id="sl-kx" type="range" min="0" max="0.05" step="0.001" value="0" oninput="syncParams()" class="lab-slider" />
-            </div>
-
-            <!-- Kv -->
-            <div class="space-y-1">
-              <div class="flex justify-between text-xs">
-                <label for="sl-kv" class="text-slate-200 font-medium">Kv (Ganancia Velocidad)</label>
-                <span id="out-kv" class="font-mono-code text-violet-300 font-semibold">0.00</span>
-              </div>
-              <input id="sl-kv" type="range" min="0" max="1.5" step="0.02" value="0" oninput="syncParams()" class="lab-slider" />
-            </div>
-
-            <!-- Kp_yaw -->
-            <div class="space-y-1">
-              <div class="flex justify-between text-xs">
-                <label for="sl-kyaw" class="text-slate-200 font-medium">Kp_yaw (Diferencial • sat ±40)</label>
-                <span id="out-kyaw" class="font-mono-code text-cyan-300 font-semibold">0.00</span>
-              </div>
-              <input id="sl-kyaw" type="range" min="0" max="1" step="0.02" value="0" oninput="syncParams()" class="lab-slider" />
-            </div>
-          </div>
-
-          <!-- Muestreo Ts y Kalman -->
-          <div class="space-y-3 pt-3 border-t border-lab-border">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400">
-              Periodo de Muestreo Ts y Kalman
-            </h3>
-
-            <div>
-              <label for="sel-ts" class="block text-xs text-slate-200 font-medium mb-1">Periodo de Muestreo (Ts)</label>
-              <select
-                id="sel-ts"
-                onchange="syncParams()"
-                class="w-full bg-lab-bg border border-lab-border rounded-xl px-3 py-2 text-xs font-mono-code text-white focus:outline-none focus:border-sky-400"
-              >
-                <option value="0.005" selected>5 ms (200 Hz — Lazo rápido)</option>
-                <option value="0.010">10 ms (100 Hz)</option>
-                <option value="0.020">20 ms (50 Hz)</option>
-                <option value="0.040">40 ms (25 Hz — Retardo mayor)</option>
-              </select>
-            </div>
-
-            <div class="grid grid-cols-3 gap-2">
-              <div>
-                <label for="num-qangle" class="block text-[10px] font-mono-code text-lab-muted mb-1">Q_angle</label>
-                <input
-                  id="num-qangle"
-                  type="number"
-                  step="0.0005"
-                  min="0.0001"
-                  max="0.1"
-                  value="0.001"
-                  onchange="syncParams()"
-                  class="w-full bg-lab-bg border border-lab-border rounded-lg px-2 py-1.5 text-xs font-mono-code text-white"
-                />
-              </div>
-              <div>
-                <label for="num-qbias" class="block text-[10px] font-mono-code text-lab-muted mb-1">Q_bias</label>
-                <input
-                  id="num-qbias"
-                  type="number"
-                  step="0.001"
-                  min="0.0001"
-                  max="0.1"
-                  value="0.003"
-                  onchange="syncParams()"
-                  class="w-full bg-lab-bg border border-lab-border rounded-lg px-2 py-1.5 text-xs font-mono-code text-white"
-                />
-              </div>
-              <div>
-                <label for="num-rmeas" class="block text-[10px] font-mono-code text-lab-muted mb-1">R_measure</label>
-                <input
-                  id="num-rmeas"
-                  type="number"
-                  step="0.005"
-                  min="0.001"
-                  max="1"
-                  value="0.03"
-                  onchange="syncParams()"
-                  class="w-full bg-lab-bg border border-lab-border rounded-lg px-2 py-1.5 text-xs font-mono-code text-white"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Columna derecha: Animación física + Métricas + Gráficas (8 cols en xl) -->
-        <div class="xl:col-span-8 space-y-5">
-          <!-- Canvas de animación física del balancín -->
-          <div class="bg-lab-panel border border-lab-border rounded-2xl p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 class="text-sm font-bold text-white">Dinámica Física del Robot Balancín (Vista Lateral 2D)</h3>
-                <p class="text-xs text-lab-muted">
-                  Chasis con centro de masa, vector de inclinación θ, rotación de rueda según PWM y desplazamiento horizontal x.
-                </p>
-              </div>
-              <div class="flex flex-wrap gap-3 text-xs font-mono-code">
-                <span class="text-sky-300">θ_kalman: <strong id="hud-theta">0.00°</strong></span>
-                <span class="text-emerald-300">x: <strong id="hud-pos">0</strong> cts</span>
-                <span class="text-amber-300">uTotal: <strong id="hud-utotal">0.0</strong></span>
-                <span class="text-rose-300">PWM: <strong id="hud-pwm">0</strong></span>
-              </div>
-            </div>
-
-            <div class="bg-lab-bg border border-lab-border rounded-xl overflow-hidden">
-              <canvas id="robotCanvas" class="h-64 sm:h-72"></canvas>
-            </div>
-          </div>
-
-          <!-- Métricas en vivo -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div class="bg-lab-panel border border-lab-border rounded-xl p-3.5">
-              <div class="text-[11px] font-mono-code text-lab-muted">Error RMS</div>
-              <div id="metric-rms" class="text-lg font-bold font-mono-code text-sky-300 mt-1">0.00°</div>
-              <div class="text-[10px] text-lab-muted mt-0.5">√(Σ e_k² / N)</div>
-            </div>
-            <div class="bg-lab-panel border border-lab-border rounded-xl p-3.5">
-              <div class="text-[11px] font-mono-code text-lab-muted">Error Máximo</div>
-              <div id="metric-max" class="text-lg font-bold font-mono-code text-rose-300 mt-1">0.00°</div>
-              <div class="text-[10px] text-lab-muted mt-0.5">max |e_k|</div>
-            </div>
-            <div class="bg-lab-panel border border-lab-border rounded-xl p-3.5">
-              <div class="text-[11px] font-mono-code text-lab-muted">Cruces / s</div>
-              <div id="metric-cross" class="text-lg font-bold font-mono-code text-amber-300 mt-1">0.00</div>
-              <div class="text-[10px] text-lab-muted mt-0.5">Cambios de signo de e(t)</div>
-            </div>
-            <div class="bg-lab-panel border border-lab-border rounded-xl p-3.5">
-              <div class="text-[11px] font-mono-code text-lab-muted">Saturación (±235)</div>
-              <div id="metric-sat" class="text-lg font-bold font-mono-code text-emerald-300 mt-1">0.0%</div>
-              <div class="text-[10px] text-lab-muted mt-0.5">Muestras con |u| ≥ 235</div>
-            </div>
-          </div>
-
-          <!-- Gráficas en tiempo real -->
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <!-- Gráfica 1: Ángulo Acel vs Kalman vs REF -->
-            <div class="bg-lab-panel border border-lab-border rounded-2xl p-3.5 space-y-2">
-              <div class="flex items-center justify-between">
-                <h4 class="text-xs font-bold text-white">Ángulo: Acel vs Kalman vs REF</h4>
-                <span class="text-[10px] font-mono-code text-lab-muted">°</span>
-              </div>
-              <div class="flex flex-wrap gap-2 text-[10px] font-mono-code">
-                <span class="text-slate-400">— Acel</span>
-                <span class="text-emerald-400">— Kalman</span>
-                <span class="text-amber-400">— REF</span>
-              </div>
-              <div class="bg-lab-bg border border-lab-border rounded-xl overflow-hidden">
-                <canvas id="chartAngle" class="h-44"></canvas>
-              </div>
-            </div>
-
-            <!-- Gráfica 2: Error e(t) -->
-            <div class="bg-lab-panel border border-lab-border rounded-2xl p-3.5 space-y-2">
-              <div class="flex items-center justify-between">
-                <h4 class="text-xs font-bold text-white">Error Angular e(t)</h4>
-                <span class="text-[10px] font-mono-code text-lab-muted">°</span>
-              </div>
-              <div class="flex flex-wrap gap-2 text-[10px] font-mono-code">
-                <span class="text-rose-400">— e(t) = θ_sp - θ</span>
-              </div>
-              <div class="bg-lab-bg border border-lab-border rounded-xl overflow-hidden">
-                <canvas id="chartError" class="h-44"></canvas>
-              </div>
-            </div>
-
-            <!-- Gráfica 3: uP, uI, uD y uTotal -->
-            <div class="bg-lab-panel border border-lab-border rounded-2xl p-3.5 space-y-2">
-              <div class="flex items-center justify-between">
-                <h4 class="text-xs font-bold text-white">Acciones uP, uI, uD / uTotal</h4>
-                <span class="text-[10px] font-mono-code text-lab-muted">PWM</span>
-              </div>
-              <div class="flex flex-wrap gap-2 text-[10px] font-mono-code">
-                <span class="text-rose-400">— uP</span>
-                <span class="text-emerald-400">— uI</span>
-                <span class="text-sky-400">— uD</span>
-                <span class="text-amber-300">— uTotal</span>
-              </div>
-              <div class="bg-lab-bg border border-lab-border rounded-xl overflow-hidden">
-                <canvas id="chartControl" class="h-44"></canvas>
-              </div>
-            </div>
-          </div>
-        </div>
+        <article class="card notes-card">
+          <h3>4. Modelo físico acoplado y seguridad (15° / 45°)</h3>
+          <p>
+            La planta se modela como un péndulo invertido sobre ruedas con masa de cuerpo <code>m</code>, masa de ruedas/base <code>M</code>, altura de centro de masa <code>l</code>, fricción viscosa <code>Kf</code> y conversión de desplazamiento a cuentas mediante <code>CPM</code> (cuentas/metro). Alrededor de <code>θ ≈ 0</code> se linealiza como <code>ẋ = A·x + B·u</code> con estado <code>x = [x, ẋ, θ, θ̇]ᵀ</code>.
+          </p>
+          <table class="ref-tbl">
+            <thead>
+              <tr><th>Parámetro / Límite</th><th>Valor de referencia</th><th>Función</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="mono">Kp, Ki, Kd</td><td class="mono">18.0, 0.0, 0.80</td><td>Ganancias del PID continuo</td></tr>
+              <tr><td class="mono">UI_MAX / U_MAX</td><td class="mono">120 / 235</td><td>Tope integral y saturación de salida</td></tr>
+              <tr><td class="mono">TAU_D / PWM_MINIMO</td><td class="mono">8 ms / 20</td><td>Filtro derivativo y zona muerta TB6612FNG</td></tr>
+              <tr><td class="mono">Armado / Caída</td><td class="mono">±15° / &gt;45°</td><td>Ventana segura de armado y corte por caída</td></tr>
+            </tbody>
+          </table>
+        </article>
       </div>
     </section>
   </main>
 
   <script>
-    // =========================================================================
-    // 1. NAVEGACIÓN ENTRE PESTAÑAS
-    // =========================================================================
-    function switchTab(tabName) {
-      const isDiagram = tabName === 'diagrama';
-      document.getElementById('view-diagrama').classList.toggle('hidden', !isDiagram);
-      document.getElementById('view-simulador').classList.toggle('hidden', isDiagram);
+    (function () {
+      'use strict';
 
-      const tabDiag = document.getElementById('tab-diagrama');
-      const tabSim = document.getElementById('tab-simulador');
+      // =====================================================================
+      // 1. NAVEGACIÓN ENTRE PESTAÑAS
+      // =====================================================================
+      const tabButtons = document.querySelectorAll('.tabs button[data-tab]');
+      const sections = {
+        sim: document.getElementById('sec-sim'),
+        diag: document.getElementById('sec-diag'),
+        notes: document.getElementById('sec-notes'),
+      };
 
-      tabDiag.setAttribute('aria-selected', String(isDiagram));
-      tabSim.setAttribute('aria-selected', String(!isDiagram));
-
-      if (isDiagram) {
-        tabDiag.className =
-          'tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 bg-sky-500 text-slate-950 shadow cursor-pointer';
-        tabSim.className =
-          'tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 text-lab-muted hover:text-white cursor-pointer';
-      } else {
-        tabSim.className =
-          'tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 bg-sky-500 text-slate-950 shadow cursor-pointer';
-        tabDiag.className =
-          'tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 text-lab-muted hover:text-white cursor-pointer';
-        resizeAllCanvases();
+      function setActiveTab(tabName) {
+        tabButtons.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.tab === tabName);
+        });
+        Object.keys(sections).forEach((key) => {
+          sections[key].hidden = key !== tabName;
+        });
+        if (tabName === 'sim') {
+          resizeCanvases();
+        }
       }
-    }
 
-    // =========================================================================
-    // 2. DATOS Y LÓGICA DEL DIAGRAMA INTERACTIVO (PESTAÑA 1)
-    // =========================================================================
-    const BLOCK_SPECS = {
-      mpu: {
-        badge: 'SENSOR IMU • I2C',
-        title: 'MPU6050 + Calibración de Vectores U, V, W',
-        subtitle: 'Acelerómetro (±2g → 16384 LSB/g) y giroscopio (±250°/s → 131 LSB/(°/s))',
-        equations: [
-          '|a| = √(a_x² + a_y² + a_z²)   [confiable si | |a| - 1 | < 0.15 g]',
-          'θ_acc = atan2(a · V , a · U) · (180 / π)',
-          'W = V × U   (ortogonalización y normalización unitaria)',
-        ],
-        firmwareVars: ['U[3], V[3], W[3]', 'gyroBias[3]', 'acc_norm', 'anguloAcel(a)'],
-        notes:
-          'Permite montar el MPU6050 con orientación arbitraria sin reescribir ecuaciones. La calibración CAL,UP define la vertical y CAL,FWD proyecta la componente ortogonal a U.',
-      },
-      kalman: {
-        badge: 'ESTIMADOR DE 2 ESTADOS',
-        title: 'Filtro de Kalman Discreto [θ, b]',
-        subtitle: 'Fusión de acelerómetro y giroscopio con estimación dinámica de sesgo',
-        equations: [
-          'θ̂⁻[k] = θ̂[k-1] + (ω_gyro - b̂[k-1]) · Δt',
-          'P⁻ = A · P · Aᵀ + Q·Δt ,   S = P⁻₀₀ + R_measure',
-          'K = [P⁻₀₀ / S , P⁻₁₀ / S]ᵀ ,   x̂ = x̂⁻ + K · (θ_acc - θ̂⁻)',
-        ],
-        firmwareVars: ['angle_kalman', 'rate_kalman', 'bias', 'P[2][2]', 'Q_angle, Q_bias, R_measure'],
-        notes:
-          'Si la norma de aceleración se sale del rango confiable (| |a| - 1 | ≥ 0.15 g), se omite la corrección del acelerómetro y se mantiene la predicción inercial.',
-      },
-      posvel: {
-        badge: 'LAZO EXTERNO DE MOVIMIENTO',
-        title: 'Control de Posición y Velocidad (Kx, Kv)',
-        subtitle: 'Modula el ángulo de referencia para anclar el desplazamiento longitudinal',
-        equations: [
-          'pos_actual = (encA + encB) / 2',
-          'θ_c = sat_{[-5°, +5°]}( Kx · pos_actual + 0.01 · Kv · vel_lineal )',
-          'setpoint = θ_ref - θ_c',
-        ],
-        firmwareVars: ['pulsos_A, pulsos_B', 'pos_actual', 'vel_lineal', 'Kx (Kp_pos)', 'Kv (Kd_vel)'],
-        notes:
-          'Evita que el robot camine indefinidamente mientras mantiene la vertical. La saturación en ±5° impide que el lazo de posición exija inclinaciones peligrosas.',
-      },
-      pid: {
-        badge: 'CONTROLADOR PRINCIPAL',
-        title: 'PID Discreto con Anti-Windup y Filtro Derivativo',
-        subtitle: 'Calcula uP, uI y uD con limitación de integral y suavizado de velocidad angular',
-        equations: [
-          'e[k] = setpoint - angle_kalman',
-          'uP = Kp · e[k] ,   |uI| ≤ UI_MAX (120) con anti-windup condicional',
-          'θ̇_f[k] = θ̇_f[k-1] + (Δt / (TAU_D + Δt)) · (rate_kalman - θ̇_f[k-1])',
-          'uD = -Kd · θ̇_f[k] ,   uTotal = sat_{[-235, 235]}(uP + uI + uD)',
-        ],
-        firmwareVars: ['error_actual', 'integral', 'rate_filtrada', 'uP, uI, uD, uTotal', 'UI_MAX=120', 'TAU_D=0.008', 'U_MAX=235'],
-        notes:
-          'Con PWM_MINIMO = 20 y límite de 255, U_MAX se fija en 235. El anti-windup evita acumular error integral si la salida está saturada en el mismo sentido del error.',
-      },
-      yaw: {
-        badge: 'CONTROL DIFERENCIAL',
-        title: 'Corrección Diferencial entre Ruedas (Kp_yaw)',
-        subtitle: 'Atenúa asimetrías de giro entre el motor izquierdo y derecho',
-        equations: [
-          'u_yaw = sat_{[-40, 40]}( Kp_yaw · (encA - encB) )',
-          'uA_cmd = -uTotal - u_yaw',
-          'uB_cmd = -uTotal + u_yaw',
-        ],
-        firmwareVars: ['Kp_yaw', 'u_yaw', 'encA - encB'],
-        notes:
-          'Se acota a [-40, 40] para preservar la autoridad del lazo principal de equilibrio frente a diferencias de fricción o holgura mecánica entre ruedas.',
-      },
-      driver: {
-        badge: 'PUENTE H • TB6612FNG',
-        title: 'Driver TB6612FNG + Motores Amarillos + Zona Muerta',
-        subtitle: 'Transforma señales de control en dirección (AIN1/AIN2, BIN1/BIN2) y ciclo PWM',
-        equations: [
-          'a = |u| ,   C = 20 · sat_{[0, 1]}( a / 10 )',
-          'PWM = sat_{[0, 255]}( a + C )   [PWM_MINIMO = 20]',
-        ],
-        firmwareVars: ['moverMotoresDiferencial(uA, uB)', 'pwmDesdeU(u)', 'PWMA/PWMB', 'AIN1/AIN2, BIN1/BIN2'],
-        notes:
-          'Compensa la fricción estática y zona muerta de los motorreductores al iniciar el movimiento desde valores pequeños de |u|.',
-      },
-      plant: {
-        badge: 'DINÁMICA FÍSICA',
-        title: 'Planta: Péndulo Invertido sobre Dos Ruedas',
-        subtitle: 'Sistema no lineal acoplado en traslación y cabeceo con corte de seguridad a 45°',
-        equations: [
-          '(M + m)·ẍ + m·l·cos(θ)·θ̈ - m·l·sin(θ)·θ̇² = F',
-          '(I + m·l²)·θ̈ + m·l·cos(θ)·ẍ - m·g·l·sin(θ) = 0',
-          'Protección: si |angle_kalman| > ANGULO_CAIDA (45°) → desarmar motores',
-        ],
-        firmwareVars: ['motores_habilitados', 'ANGULO_CAIDA = 45.0f', 'ANGULO_ARMADO = 15.0f'],
-        notes:
-          'La inclinación y el desplazamiento de las ruedas interactúan continuamente. Para armar el control se exige estar dentro de ±15° respecto a la referencia.',
-      },
-    };
-
-    function selectNode(key) {
-      const spec = BLOCK_SPECS[key];
-      if (!spec) return;
-
-      document.querySelectorAll('.block-node').forEach((btn) => {
-        btn.classList.toggle('active-node', btn.getAttribute('data-node') === key);
+      tabButtons.forEach((btn) => {
+        btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
       });
 
-      const inspector = document.getElementById('node-inspector');
-      inspector.innerHTML = `
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] font-mono-code px-2.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30">
-            ${spec.badge}
-          </span>
-          <span class="text-[11px] font-mono-code text-lab-muted">Inspector de Bloque</span>
-        </div>
-        <div>
-          <h3 class="text-lg font-bold text-white">${spec.title}</h3>
-          <p class="text-xs sm:text-sm text-lab-muted mt-1">${spec.subtitle}</p>
-        </div>
-
-        <div class="space-y-2">
-          <div class="text-[11px] font-mono-code uppercase tracking-wider text-emerald-400">Ecuaciones y Reglas</div>
-          <div class="bg-lab-bg border border-lab-border rounded-xl p-3.5 space-y-2 font-mono-code text-xs text-slate-100">
-            ${spec.equations.map((eq) => `<div class="leading-relaxed">${eq}</div>`).join('')}
-          </div>
-        </div>
-
-        <div class="space-y-2">
-          <div class="text-[11px] font-mono-code uppercase tracking-wider text-amber-400">Variables / Funciones en Firmware</div>
-          <div class="flex flex-wrap gap-1.5">
-            ${spec.firmwareVars
-              .map(
-                (v) =>
-                  `<span class="text-xs font-mono-code px-2 py-1 rounded-lg bg-lab-card border border-lab-border text-sky-200">${v}</span>`
-              )
-              .join('')}
-          </div>
-        </div>
-
-        <div class="bg-lab-card/70 border border-lab-border rounded-xl p-3.5">
-          <div class="text-[11px] font-mono-code uppercase tracking-wider text-violet-300 mb-1">Nota de Diseño y Control</div>
-          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">${spec.notes}</p>
-        </div>
-      `;
-    }
-
-    // Inicializar inspector con el primer bloque
-    selectNode('mpu');
-
-    // =========================================================================
-    // 3. SIMULADOR INTERACTIVO MANIPULABLE (PESTAÑA 2)
-    // =========================================================================
-    const simState = {
-      armed: true,
-      fallen: false,
-      // Parámetros configurables
-      Kp: 18.0,
-      Ki: 0.0,
-      Kd: 0.8,
-      Kx: 0.0,
-      Kv: 0.0,
-      Kp_yaw: 0.0,
-      refDeg: 0.0,
-      Ts: 0.005, // 5 ms (200 Hz)
-      Q_angle: 0.001,
-      Q_bias: 0.003,
-      R_measure: 0.03,
-
-      // Estados físicos reales (radianes y metros/cuentas)
-      theta: 0.02, // inclinación física en radianes
-      thetaDot: 0.0, // velocidad angular física en rad/s
-      xPos: 0.0, // desplazamiento en cuentas de encoder
-      xVel: 0.0, // velocidad en cuentas/s
-      wheelAngle: 0.0, // ángulo visual de rueda en rad
-      yawDiffCts: 0.0, // diferencia acumulada encoder A - encoder B
-
-      // Filtro de Kalman (en grados y °/s)
-      angleKalman: 1.15,
-      rateKalman: 0.0,
-      biasKalman: 0.0,
-      P: [
-        [0.01, 0.0],
-        [0.0, 0.01],
-      ],
-
-      // Controlador PID discreto
-      rateFiltered: 0.0,
-      integral: 0.0,
-      uP: 0.0,
-      uI: 0.0,
-      uD: 0.0,
-      uTotal: 0.0,
-      uPrev: 0.0,
-      lastPwm: 0,
-      saturatedNow: false,
-
-      // Tiempo y acumulador de paso discreto
-      simTime: 0.0,
-      stepAccum: 0.0,
-      lastFrameMs: null,
-
-      // Historial para gráficas y métricas
-      history: [],
-      maxHistory: 260,
-      metrics: {
-        sumSqErr: 0,
-        count: 0,
-        maxErr: 0,
-        zeroCrossings: 0,
-        prevErrSign: 0,
-        satCount: 0,
-      },
-    };
-
-    const UI_MAX = 120.0;
-    const U_MAX = 235.0;
-    const PWM_MINIMO = 20.0;
-    const TAU_D = 0.008;
-    const ANGULO_CAIDA = 45.0;
-    const COUNTS_PER_METER = 620.0; // escala de cuentas por metro simulado
-
-    function pwmDesdeU(u) {
-      const a = Math.abs(u);
-      const comp = PWM_MINIMO * Math.max(0.0, Math.min(1.0, a / 10.0));
-      return Math.max(0, Math.min(255, a + comp));
-    }
-
-    function syncParams() {
-      simState.Kp = parseFloat(document.getElementById('sl-kp').value) || 0;
-      simState.Ki = parseFloat(document.getElementById('sl-ki').value) || 0;
-      simState.Kd = parseFloat(document.getElementById('sl-kd').value) || 0;
-      simState.refDeg = parseFloat(document.getElementById('sl-ref').value) || 0;
-      simState.Kx = parseFloat(document.getElementById('sl-kx').value) || 0;
-      simState.Kv = parseFloat(document.getElementById('sl-kv').value) || 0;
-      simState.Kp_yaw = parseFloat(document.getElementById('sl-kyaw').value) || 0;
-      simState.Ts = parseFloat(document.getElementById('sel-ts').value) || 0.005;
-
-      simState.Q_angle = Math.max(0.0001, parseFloat(document.getElementById('num-qangle').value) || 0.001);
-      simState.Q_bias = Math.max(0.0001, parseFloat(document.getElementById('num-qbias').value) || 0.003);
-      simState.R_measure = Math.max(0.001, parseFloat(document.getElementById('num-rmeas').value) || 0.03);
-
-      document.getElementById('out-kp').textContent = simState.Kp.toFixed(1);
-      document.getElementById('out-ki').textContent = simState.Ki.toFixed(1);
-      document.getElementById('out-kd').textContent = simState.Kd.toFixed(2);
-      document.getElementById('out-ref').textContent = `${simState.refDeg.toFixed(1)}°`;
-      document.getElementById('out-kx').textContent = simState.Kx.toFixed(3);
-      document.getElementById('out-kv').textContent = simState.Kv.toFixed(2);
-      document.getElementById('out-kyaw').textContent = simState.Kp_yaw.toFixed(2);
-
-      const hz = Math.round(1 / simState.Ts);
-      document.getElementById('badge-ts-info').textContent = `Ts = ${(simState.Ts * 1000).toFixed(0)} ms (${hz} Hz)`;
-    }
-
-    function resetDefaultGains() {
-      document.getElementById('sl-kp').value = '18.0';
-      document.getElementById('sl-ki').value = '0.0';
-      document.getElementById('sl-kd').value = '0.80';
-      document.getElementById('sl-ref').value = '0';
-      document.getElementById('sl-kx').value = '0';
-      document.getElementById('sl-kv').value = '0';
-      document.getElementById('sl-kyaw').value = '0';
-      document.getElementById('sel-ts').value = '0.005';
-      document.getElementById('num-qangle').value = '0.001';
-      document.getElementById('num-qbias').value = '0.003';
-      document.getElementById('num-rmeas').value = '0.03';
-      syncParams();
-    }
-
-    function applyImpulse(degImpulse) {
-      const radImp = (degImpulse * Math.PI) / 180.0;
-      simState.thetaDot += radImp * 4.5;
-      simState.fallen = false;
-      if (!simState.armed) {
-        toggleArmed(true);
-      }
-      updateManualSliderReadout();
-    }
-
-    function setManualTilt(degVal) {
-      const deg = parseFloat(degVal) || 0;
-      simState.theta = (deg * Math.PI) / 180.0;
-      simState.thetaDot = 0.0;
-      simState.fallen = Math.abs(deg) > ANGULO_CAIDA;
-      if (simState.fallen && simState.armed) {
-        simState.armed = false;
-        updateArmButtonUI();
-      }
-      document.getElementById('val-manual-tilt').textContent = `${deg.toFixed(1)}°`;
-    }
-
-    function updateManualSliderReadout() {
-      const deg = Math.max(-35, Math.min(35, (simState.theta * 180.0) / Math.PI));
-      const sl = document.getElementById('slider-manual-tilt');
-      sl.value = deg.toFixed(1);
-      document.getElementById('val-manual-tilt').textContent = `${deg.toFixed(1)}°`;
-    }
-
-    function toggleArmed(forceArm = null) {
-      const nextState = typeof forceArm === 'boolean' ? forceArm : !simState.armed;
-      if (nextState && simState.fallen) {
-        // Levantar suavemente para permitir rearmado seguro
-        simState.theta = 0.02;
-        simState.thetaDot = 0.0;
-        simState.fallen = false;
-      }
-      simState.armed = nextState;
-      simState.integral = 0.0;
-      simState.uPrev = 0.0;
-      updateArmButtonUI();
-    }
-
-    function updateArmButtonUI() {
-      const badge = document.getElementById('badge-armado');
-      const btn = document.getElementById('btn-toggle-arm');
-      if (simState.armed) {
-        badge.textContent = 'ESTADO: ARMADO';
-        badge.className =
-          'px-3 py-1 rounded-full text-xs font-mono-code font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35';
-        btn.textContent = 'Desarmar Motores';
-        btn.className =
-          'px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/40 transition cursor-pointer';
-      } else {
-        badge.textContent = 'ESTADO: DESARMADO';
-        badge.className =
-          'px-3 py-1 rounded-full text-xs font-mono-code font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/35';
-        btn.textContent = 'Armar Motores';
-        btn.className =
-          'px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition cursor-pointer';
-      }
-    }
-
-    function resetSimulation() {
-      simState.theta = 0.015;
-      simState.thetaDot = 0.0;
-      simState.xPos = 0.0;
-      simState.xVel = 0.0;
-      simState.wheelAngle = 0.0;
-      simState.yawDiffCts = 0.0;
-      simState.angleKalman = 0.85;
-      simState.rateKalman = 0.0;
-      simState.biasKalman = 0.0;
-      simState.P = [
-        [0.01, 0.0],
-        [0.0, 0.01],
+      // =====================================================================
+      // 2. DIAGRAMA DE 10 ETAPAS CON INSPECTOR INTERACTIVO
+      // =====================================================================
+      const STAGES = [
+        {
+          id: 1,
+          name: 'MPU6050 y Encoders',
+          sub: 'Aceleración, giro y cuentas A/B',
+          eq: 'a_g = raw_acc / 16384.0\nw_dps = raw_gyro / 131.0\npos_cts = 0.5 * (encA + encB)',
+          vars: ['ax, ay, az', 'gx, gy, gz', 'encA, encB', 'pos_cts, vel_cts'],
+          params: 'I2C 400 kHz · Interrupciones cuadratura · Paso dt medido (s)',
+        },
+        {
+          id: 2,
+          name: 'Base U, V, W y |a|',
+          sub: 'Proyección geométrica y norma',
+          eq: 'theta_acc = atan2(a·V, a·U) * 180 / PI\nacc_norm = sqrt(ax^2 + ay^2 + az^2)\nacel_confiable = fabs(acc_norm - 1.0f) < 0.15f',
+          vars: ['U[3], V[3], W[3]', 'theta_acc', 'acc_norm', 'acel_confiable'],
+          params: 'Terna ortonormal calibrada · Umbral de norma ±0.15 g',
+        },
+        {
+          id: 3,
+          name: 'Kalman 2 Estados [θ, b]',
+          sub: 'Predicción y corrección condicional',
+          eq: 'theta_pred = theta + (w_dps - bias) * dt\nP = A * P * A^T + Q\nif (acel_confiable): K = P*H^T / (H*P*H^T + R); x += K*(theta_acc - theta_pred)',
+          vars: ['theta_kalman', 'bias', 'P[2][2]', 'Q_angle, Q_bias, R_measure'],
+          params: 'Valores base: Q_angle=0.001, Q_bias=0.003, R_measure=0.03',
+        },
+        {
+          id: 4,
+          name: 'Lazo Externo (Kx, Kv)',
+          sub: 'Corrección de posición y velocidad',
+          eq: 'corr_posvel = clamp(Kx * pos_cts + 0.001 * Kv * vel_cts, -5.0, +5.0)',
+          vars: ['Kx', 'Kv', 'pos_cts', 'vel_cts', 'corr_posvel'],
+          params: 'Saturación de corrección angular en [-5°, +5°]',
+        },
+        {
+          id: 5,
+          name: 'Setpoint y Error e(t)',
+          sub: 'Error continuo respecto a referencia',
+          eq: 'theta_sp = REF - corr_posvel\ne(t) = theta_sp - theta_kalman',
+          vars: ['REF', 'theta_sp', 'theta_kalman', 'error_actual'],
+          params: 'Referencia base REF en [-15°, +15°]',
+        },
+        {
+          id: 6,
+          name: 'PID Continuo (dt medido)',
+          sub: 'P, I con anti-windup y D filtrada',
+          eq: 'uP = Kp * e(t)\nintegral += e(t) * dt   (con anti-windup y |Ki*integral| <= UI_MAX)\nuD = Kd * deriv_filt,   deriv_filt += (dt / (TAU_D + dt)) * (de_dt - deriv_filt)\nu_raw = uP + Ki*integral + uD',
+          vars: ['Kp, Ki, Kd', 'dt', 'integral', 'deriv_filt', 'uP, uI, uD'],
+          params: 'UI_MAX = 120 · TAU_D = 0.008 s (8 ms) · DT_MAX = 0.020 s',
+        },
+        {
+          id: 7,
+          name: 'Saturación ±235 y u_yaw',
+          sub: 'Límites de esfuerzo y guiñada',
+          eq: 'uTotal = clamp(u_raw, -U_MAX, +U_MAX)\nu_yaw = clamp(Kp_yaw * (encA - encB), -40.0, +40.0)',
+          vars: ['uTotal', 'u_yaw', 'Kp_yaw', 'U_MAX'],
+          params: 'U_MAX = 235 · Saturación diferencial u_yaw en [-40, +40]',
+        },
+        {
+          id: 8,
+          name: 'Zona Muerta y TB6612FNG',
+          sub: 'Compensación PWM_MINIMO = 20',
+          eq: 'uA = -uTotal - u_yaw,   uB = -uTotal + u_yaw\npwm = clamp(|u| + (|u| > 0.5 ? PWM_MINIMO : 0), 0, 255)',
+          vars: ['PWM_MINIMO', 'pwmA, pwmB', 'dirA, dirB'],
+          params: 'PWM_MINIMO = 20 · Puente H dual TB6612FNG',
+        },
+        {
+          id: 9,
+          name: 'Supervisión (15° / 45°)',
+          sub: 'Límite de armado y corte por caída',
+          eq: 'puede_armar = fabs(theta_kalman - REF) <= 15.0\nif (fabs(theta_kalman) > 45.0) -> desarmar_motores()',
+          vars: ['armado', 'caida_detectada', 'ANGULO_ARMADO', 'ANGULO_CAIDA'],
+          params: 'Armado permitido dentro de ±15° · Corte automático > 45°',
+        },
+        {
+          id: 10,
+          name: 'Planta Física (m, M, l, Kf)',
+          sub: 'Dinámica no lineal y linealizada',
+          eq: '(M + m)*x_ddot + Kf*x_dot + m*l*cos(th)*th_ddot - m*l*sin(th)*th_dot^2 = F\n(I + m*l^2)*th_ddot + m*l*cos(th)*x_ddot - m*g*l*sin(th) = 0\nLinealizado: x_dot_vec = A * x_vec + B * u',
+          vars: ['m, M, l, Kf', 'x_pos, x_vel', 'theta_rad, theta_vel'],
+          params: 'Estado x_vec = [x, x_dot, theta, theta_dot]^T alrededor de θ = 0',
+        },
       ];
-      simState.rateFiltered = 0.0;
-      simState.integral = 0.0;
-      simState.uP = 0.0;
-      simState.uI = 0.0;
-      simState.uD = 0.0;
-      simState.uTotal = 0.0;
-      simState.uPrev = 0.0;
-      simState.lastPwm = 0;
-      simState.saturatedNow = false;
-      simState.fallen = false;
-      simState.armed = true;
-      simState.stepAccum = 0.0;
-      simState.history = [];
-      simState.metrics = {
-        sumSqErr: 0,
-        count: 0,
-        maxErr: 0,
+
+      let selectedStageId = 6;
+      const stagesGridEl = document.getElementById('stages-grid');
+      const stageInspectorEl = document.getElementById('stage-inspector');
+
+      function renderDiagram() {
+        stagesGridEl.innerHTML = STAGES.map(
+          (st) => `
+          <button type="button" class="stage-card ${st.id === selectedStageId ? 'sel' : ''}" data-sid="${st.id}">
+            <div class="stage-num mono">ETAPA ${String(st.id).padStart(2, '0')}</div>
+            <div class="stage-name">${st.name}</div>
+            <div class="stage-sub">${st.sub}</div>
+          </button>`
+        ).join('');
+
+        stagesGridEl.querySelectorAll('.stage-card').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedStageId = Number(btn.dataset.sid);
+            renderDiagram();
+          });
+        });
+
+        const st = STAGES.find((x) => x.id === selectedStageId) || STAGES[0];
+        stageInspectorEl.innerHTML = `
+          <div class="stage-num mono">DETALLE · ETAPA ${String(st.id).padStart(2, '0')} DE 10</div>
+          <h3 style="margin:2px 0 6px;font-size:17px;">${st.name}</h3>
+          <p style="margin:0 0 10px;font-size:13px;color:var(--mu);">${st.sub}</p>
+
+          <div style="font-size:12px;font-weight:700;">Ecuación / Regla matemática</div>
+          <pre class="eq-box">${st.eq}</pre>
+
+          <div style="font-size:12px;font-weight:700;margin-top:10px;">Variables del firmware</div>
+          <div class="tag-list">
+            ${st.vars.map((v) => `<span class="tag mono">${v}</span>`).join('')}
+          </div>
+
+          <div style="font-size:12px;font-weight:700;margin-top:12px;">Parámetros y restricciones</div>
+          <p style="margin:4px 0 0;font-size:12.5px;color:var(--mu);">${st.params}</p>
+        `;
+      }
+
+      renderDiagram();
+
+      // =====================================================================
+      // 3. PARÁMETROS DEL SIMULADOR
+      // =====================================================================
+      const PARAM_DEFS = [
+        { grp: 'PID Continuo (u(t) con dt medido)' },
+        { key: 'Kp', label: 'Kp (Proporcional)', min: 0, max: 80, step: 0.5, def: 18.0, dec: 1, unit: '' },
+        { key: 'Ki', label: 'Ki (Integral · UI_MAX=120)', min: 0, max: 40, step: 0.5, def: 0.0, dec: 1, unit: '' },
+        { key: 'Kd', label: 'Kd (Derivativo · τ_D=8ms)', min: 0, max: 5, step: 0.05, def: 0.8, dec: 2, unit: '' },
+
+        { grp: 'Lazos Externos y Referencia' },
+        { key: 'Kx', label: 'Kx (Posición en cuentas)', min: 0, max: 0.05, step: 0.001, def: 0.0, dec: 3, unit: '' },
+        { key: 'Kv', label: 'Kv (Velocidad en cts/s)', min: 0, max: 2, step: 0.02, def: 0.0, dec: 2, unit: '' },
+        { key: 'Kp_yaw', label: 'Kp_yaw (Diferencial ±40)', min: 0, max: 1, step: 0.02, def: 0.0, dec: 2, unit: '' },
+        { key: 'REF', label: 'REF (Ángulo objetivo)', min: -15, max: 15, step: 0.5, def: 0.0, dec: 1, unit: '°' },
+        { key: 'freq', label: 'Frecuencia del lazo', min: 50, max: 400, step: 10, def: 200, dec: 0, unit: ' Hz' },
+
+        { grp: 'Filtro de Kalman [θ, b] y Ruido MPU6050' },
+        { key: 'Q_angle', label: 'Q_angle (Proceso ángulo)', min: 0.0001, max: 0.05, step: 0.0005, def: 0.001, dec: 4, unit: '' },
+        { key: 'Q_bias', label: 'Q_bias (Proceso sesgo)', min: 0.0001, max: 0.05, step: 0.0005, def: 0.003, dec: 4, unit: '' },
+        { key: 'R_measure', label: 'R_measure (Ruido acel.)', min: 0.001, max: 0.5, step: 0.005, def: 0.03, dec: 3, unit: '' },
+        { key: 'sigmaAcc', label: 'Ruido acelerómetro σ', min: 0, max: 15, step: 0.25, def: 2.0, dec: 2, unit: '°' },
+
+        { grp: 'Parámetros Físicos de la Planta' },
+        { key: 'Kf', label: 'Kf planta (Fricción / acople)', min: 0, max: 1.5, step: 0.02, def: 0.12, dec: 2, unit: '' },
+        { key: 'mBody', label: 'm cuerpo', min: 0.1, max: 2.0, step: 0.05, def: 0.45, dec: 2, unit: ' kg' },
+        { key: 'MWheels', label: 'M ruedas', min: 0.05, max: 1.0, step: 0.02, def: 0.18, dec: 2, unit: ' kg' },
+        { key: 'lCom', label: 'l CoM (Altura CM)', min: 0.04, max: 0.3, step: 0.01, def: 0.11, dec: 2, unit: ' m' },
+      ];
+
+      const params = {};
+      const paramsContainer = document.getElementById('params-container');
+
+      function buildParamsUI() {
+        let html = '';
+        PARAM_DEFS.forEach((item) => {
+          if (item.grp) {
+            html += `<div class="grp-title">${item.grp}</div>`;
+            return;
+          }
+          params[item.key] = item.def;
+          html += `
+            <div class="param-row">
+              <label for="sl-${item.key}">
+                <span>${item.label}</span>
+                <span id="lbl-${item.key}" class="val mono">${item.def.toFixed(item.dec)}${item.unit}</span>
+              </label>
+              <input id="sl-${item.key}" type="range" min="${item.min}" max="${item.max}" step="${item.step}" value="${item.def}" />
+              <input id="num-${item.key}" type="number" min="${item.min}" max="${item.max}" step="${item.step}" value="${item.def}" />
+            </div>`;
+        });
+        paramsContainer.innerHTML = html;
+
+        PARAM_DEFS.forEach((item) => {
+          if (!item.key) return;
+          const sl = document.getElementById(`sl-${item.key}`);
+          const num = document.getElementById(`num-${item.key}`);
+          const lbl = document.getElementById(`lbl-${item.key}`);
+
+          const syncValue = (rawVal) => {
+            const parsed = Number(rawVal);
+            if (!Number.isFinite(parsed)) return;
+            const clamped = Math.min(item.max, Math.max(item.min, parsed));
+            params[item.key] = clamped;
+            sl.value = clamped;
+            num.value = clamped;
+            lbl.textContent = `${clamped.toFixed(item.dec)}${item.unit}`;
+          };
+
+          sl.addEventListener('input', (e) => syncValue(e.target.value));
+          num.addEventListener('change', (e) => syncValue(e.target.value));
+        });
+      }
+
+      buildParamsUI();
+
+      // Controles de magnitud de empujón
+      let pushMagDegPerSec = 60;
+      const slImp = document.getElementById('sl-imp');
+      const numImp = document.getElementById('num-imp');
+      const lblImp = document.getElementById('lbl-imp');
+
+      function syncImpulseMag(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return;
+        pushMagDegPerSec = Math.min(240, Math.max(15, n));
+        slImp.value = pushMagDegPerSec;
+        numImp.value = pushMagDegPerSec;
+        lblImp.textContent = `${pushMagDegPerSec.toFixed(0)} °/s`;
+      }
+
+      slImp.addEventListener('input', (e) => syncImpulseMag(e.target.value));
+      numImp.addEventListener('change', (e) => syncImpulseMag(e.target.value));
+
+      // =====================================================================
+      // 4. CONSTANTES DEL FIRMWARE Y ESTADO DE SIMULACIÓN
+      // =====================================================================
+      const G_ACC = 9.81;
+      const WHEEL_R = 0.032; // radio de rueda en metros (3.2 cm)
+      const CPM = 600.0; // cuentas de encoder por metro
+      const UI_MAX = 120.0;
+      const PWM_MINIMO = 20.0;
+      const U_MAX = 255.0 - PWM_MINIMO; // 235.0
+      const U_YAW_MAX = 40.0;
+      const TAU_D = 0.008; // 8 ms
+      const DT_MAX = 0.020; // 20 ms
+      const ARM_MAX_DEG = 15.0;
+      const FALL_MAX_DEG = 45.0;
+
+      const state = {
+        armed: true,
+        paused: false,
+        fallen: false,
+        acelConfiable: true,
+
+        // Variables físicas continuas (SI)
+        thetaRad: 0.035, // ~2° inicial
+        thetaDotRad: 0.0,
+        xPos: 0.0,
+        xVel: 0.0,
+        wheelAngle: 0.0,
+        yawDiffCts: 0.0,
+
+        // Filtro de Kalman [theta_deg, bias_deg_s]
+        thetaKalman: 2.0,
+        biasKalman: 0.15,
+        P: [
+          [0.05, 0.0],
+          [0.0, 0.05],
+        ],
+
+        // Señales y acumuladores de control PID continuo con dt medido
+        thetaAcc: 2.0,
+        setpoint: 0.0,
+        error: 0.0,
+        integral: 0.0,
+        derivFilt: 0.0,
+        prevErr: 0.0,
+        uP: 0.0,
+        uI: 0.0,
+        uD: 0.0,
+        uTotal: 0.0,
+        uYaw: 0.0,
+        pwmCmd: 0,
+
+        // Tiempo y métricas
+        lastFrameTime: null,
+        loopAccSec: 0.0,
+        dtMeasured: 0.005,
+        simTime: 0.0,
+        sumSqErr: 0.0,
+        sampleCount: 0,
         zeroCrossings: 0,
-        prevErrSign: 0,
-        satCount: 0,
+        prevSign: 0,
+
+        // Buffer de historial para gráficas
+        hist: [],
+        histMax: 240,
       };
-      updateArmButtonUI();
-      updateManualSliderReadout();
-    }
 
-    // Ejecuta un paso discreto de Kalman + PID + física del sistema
-    function stepDiscreteControl(dt) {
-      const degActual = (simState.theta * 180.0) / Math.PI;
-      const rateActualDegS = (simState.thetaDot * 180.0) / Math.PI;
-
-      // Medición ruidosa de acelerómetro + giroscopio (con pequeño sesgo real de 0.35 °/s)
-      const accelNoise = (Math.random() - 0.5) * 1.4;
-      const gyroBiasTrue = 0.35;
-      const gyroNoise = (Math.random() - 0.5) * 0.6;
-      const angleRaw = degActual + accelNoise;
-      const gyroMeasured = rateActualDegS + gyroBiasTrue + gyroNoise;
-
-      // Predicción de Kalman
-      const rateCorr = gyroMeasured - simState.biasKalman;
-      simState.angleKalman += dt * rateCorr;
-      simState.rateKalman = rateCorr;
-
-      const P00 = simState.P[0][0];
-      const P01 = simState.P[0][1];
-      const P10 = simState.P[1][0];
-      const P11 = simState.P[1][1];
-
-      simState.P[0][0] = P00 + dt * (dt * P11 - P01 - P10 + simState.Q_angle);
-      simState.P[0][1] = P01 - dt * P11;
-      simState.P[1][0] = P10 - dt * P11;
-      simState.P[1][1] = P11 + simState.Q_bias * dt;
-
-      // Corrección con acelerómetro (confiabilidad de magnitud cercana a 1g)
-      const accNormApprox = 1.0 + Math.sin(simState.theta) * 0.02 + (Math.random() - 0.5) * 0.04;
-      const acelConfiable = Math.abs(accNormApprox - 1.0) < 0.15;
-
-      if (acelConfiable) {
-        const S = simState.P[0][0] + simState.R_measure;
-        const K0 = simState.P[0][0] / S;
-        const K1 = simState.P[1][0] / S;
-        const innov = angleRaw - simState.angleKalman;
-
-        simState.angleKalman += K0 * innov;
-        simState.biasKalman += K1 * innov;
-
-        const p00After = simState.P[0][0];
-        const p01After = simState.P[0][1];
-        simState.P[0][0] -= K0 * p00After;
-        simState.P[0][1] -= K0 * p01After;
-        simState.P[1][0] -= K1 * p00After;
-        simState.P[1][1] -= K1 * p01After;
+      function gaussNoise() {
+        let u = 0;
+        let v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
       }
 
-      // Lazo externo de posición y velocidad (Kx, Kv) -> corrección en [-5°, +5°]
-      const corrAngulo = Math.max(
-        -5.0,
-        Math.min(5.0, simState.Kx * simState.xPos + 0.01 * simState.Kv * simState.xVel)
-      );
-      const setpoint = simState.refDeg - corrAngulo;
-      const errorActual = setpoint - simState.angleKalman;
-
-      // Filtro derivativo de primer orden sobre velocidad angular
-      simState.rateFiltered += (dt / (TAU_D + dt)) * (simState.rateKalman - simState.rateFiltered);
-      const varError = -simState.rateFiltered;
-
-      // Anti-windup condicional + límite de contribución integral |uI| <= 120
-      const saturadoPrev = Math.abs(simState.uPrev) >= U_MAX;
-      const empujaMas = simState.uPrev > 0 === errorActual > 0;
-      if (simState.armed && !simState.fallen && !(saturadoPrev && empujaMas)) {
-        simState.integral += errorActual * dt;
-      }
-      if (simState.Ki > 0.0) {
-        const maxInt = UI_MAX / simState.Ki;
-        simState.integral = Math.max(-maxInt, Math.min(maxInt, simState.integral));
-      } else {
-        simState.integral = Math.max(-50.0, Math.min(50.0, simState.integral));
+      function clamp(v, lo, hi) {
+        return Math.max(lo, Math.min(hi, v));
       }
 
-      simState.uP = simState.Kp * errorActual;
-      simState.uI = simState.Ki * simState.integral;
-      simState.uD = simState.Kd * varError;
+      function resetSimulation() {
+        state.armed = true;
+        state.paused = false;
+        state.fallen = false;
+        state.acelConfiable = true;
 
-      const rawU = simState.uP + simState.uI + simState.uD;
-      simState.uTotal = Math.max(-U_MAX, Math.min(U_MAX, rawU));
-      simState.uPrev = simState.uTotal;
-      simState.saturatedNow = Math.abs(rawU) >= U_MAX;
+        state.thetaRad = 0.035;
+        state.thetaDotRad = 0.0;
+        state.xPos = 0.0;
+        state.xVel = 0.0;
+        state.wheelAngle = 0.0;
+        state.yawDiffCts = 0.0;
 
-      // Control diferencial Kp_yaw (acotado en [-40, 40])
-      const uYaw = Math.max(-40.0, Math.min(40.0, simState.Kp_yaw * simState.yawDiffCts));
+        state.thetaKalman = (state.thetaRad * 180.0) / Math.PI;
+        state.biasKalman = 0.15;
+        state.P = [
+          [0.05, 0.0],
+          [0.0, 0.05],
+        ];
 
-      // Protección de caída (> 45°)
-      if (simState.armed && Math.abs(simState.angleKalman) > ANGULO_CAIDA) {
-        simState.fallen = true;
-        simState.armed = false;
-        simState.integral = 0.0;
-        updateArmButtonUI();
+        state.thetaAcc = state.thetaKalman;
+        state.setpoint = params.REF;
+        state.error = 0.0;
+        state.integral = 0.0;
+        state.derivFilt = 0.0;
+        state.prevErr = 0.0;
+        state.uP = 0.0;
+        state.uI = 0.0;
+        state.uD = 0.0;
+        state.uTotal = 0.0;
+        state.uYaw = 0.0;
+        state.pwmCmd = 0;
+
+        state.loopAccSec = 0.0;
+        state.dtMeasured = 1.0 / params.freq;
+        state.simTime = 0.0;
+        state.sumSqErr = 0.0;
+        state.sampleCount = 0;
+        state.zeroCrossings = 0;
+        state.prevSign = 0;
+        state.hist = [];
+
+        document.getElementById('btn-pause').textContent = 'Pausa';
       }
 
-      // Salida a motores y dinámica física del péndulo invertido
-      let effTorqueCmd = 0.0;
-      if (simState.armed && !simState.fallen) {
-        const uA = -simState.uTotal - uYaw;
-        const uB = -simState.uTotal + uYaw;
-        const pwmA = pwmDesdeU(uA) * (uA >= 0 ? 1 : -1);
-        const pwmB = pwmDesdeU(uB) * (uB >= 0 ? 1 : -1);
-        simState.lastPwm = Math.round((Math.abs(pwmA) + Math.abs(pwmB)) * 0.5);
-
-        // Par efectivo común que acelera ruedas y corrige inclinación
-        effTorqueCmd = ((pwmA + pwmB) * 0.5) / 255.0;
-        simState.yawDiffCts += (uYaw * 0.08 - simState.yawDiffCts * 0.05) * dt * 20.0;
-      } else {
-        simState.lastPwm = 0;
-        effTorqueCmd = 0.0;
+      function applyRealPreset() {
+        const preset = {
+          Kp: 24.0,
+          Ki: 4.5,
+          Kd: 1.15,
+          Kx: 0.006,
+          Kv: 0.18,
+          Kp_yaw: 0.08,
+          REF: 0.0,
+          freq: 200,
+          Q_angle: 0.001,
+          Q_bias: 0.003,
+          R_measure: 0.03,
+          sigmaAcc: 2.2,
+          Kf: 0.14,
+          mBody: 0.45,
+          MWheels: 0.18,
+          lCom: 0.11,
+        };
+        Object.keys(preset).forEach((k) => {
+          params[k] = preset[k];
+          const sl = document.getElementById(`sl-${k}`);
+          const num = document.getElementById(`num-${k}`);
+          const lbl = document.getElementById(`lbl-${k}`);
+          const defObj = PARAM_DEFS.find((d) => d.key === k);
+          if (sl && num && lbl && defObj) {
+            sl.value = preset[k];
+            num.value = preset[k];
+            lbl.textContent = `${preset[k].toFixed(defObj.dec)}${defObj.unit}`;
+          }
+        });
       }
 
-      // Integración física sub-paso para estabilidad numérica
-      const subSteps = 4;
-      const h = dt / subSteps;
-      const g = 9.81;
-      const wnSq = 78.0; // dinámica natural del péndulo
-      const motorGain = 145.0; // autoridad de aceleración angular de los motores
+      function applyPush(dirSign) {
+        const impRadS = (dirSign * pushMagDegPerSec * Math.PI) / 180.0;
+        state.thetaDotRad += impRadS;
+        state.fallen = false;
+        if (!state.armed && Math.abs(state.thetaKalman - params.REF) <= ARM_MAX_DEG) {
+          state.armed = true;
+          state.integral = 0.0;
+        }
+      }
 
-      for (let s = 0; s < subSteps; s++) {
-        // Inclinación angular: gravedad desestabiliza, par de ruedas endereza
-        const thetaAccel =
-          wnSq * Math.sin(simState.theta) -
-          motorGain * effTorqueCmd -
-          1.4 * simState.thetaDot;
+      document.getElementById('btn-arm').addEventListener('click', () => {
+        if (state.armed) {
+          state.armed = false;
+          state.integral = 0.0;
+        } else {
+          if (Math.abs(state.thetaKalman - params.REF) <= ARM_MAX_DEG) {
+            state.armed = true;
+            state.fallen = false;
+            state.integral = 0.0;
+          } else {
+            // Centrar suavemente el robot cerca de REF para permitir armarlo
+            state.thetaRad = (params.REF * Math.PI) / 180.0;
+            state.thetaDotRad = 0.0;
+            state.thetaKalman = params.REF;
+            state.fallen = false;
+            state.armed = true;
+            state.integral = 0.0;
+          }
+        }
+      });
 
-        simState.thetaDot += thetaAccel * h;
-        simState.theta += simState.thetaDot * h;
+      document.getElementById('btn-reset').addEventListener('click', resetSimulation);
+      document.getElementById('btn-pause').addEventListener('click', (e) => {
+        state.paused = !state.paused;
+        e.target.textContent = state.paused ? 'Continuar' : 'Pausa';
+      });
+      document.getElementById('btn-preset').addEventListener('click', applyRealPreset);
+      document.getElementById('btn-push-neg').addEventListener('click', () => applyPush(-1));
+      document.getElementById('btn-push-pos').addEventListener('click', () => applyPush(1));
 
-        // Limitar ángulo físico a [-75°, +75°] (suelo)
-        const maxRad = (75.0 * Math.PI) / 180.0;
-        if (simState.theta > maxRad) {
-          simState.theta = maxRad;
-          simState.thetaDot = 0;
-        } else if (simState.theta < -maxRad) {
-          simState.theta = -maxRad;
-          simState.thetaDot = 0;
+      // =====================================================================
+      // 5. PASO CONTINUO DE CONTROL, KALMAN Y PLANTA (CON dt MEDIDO)
+      // =====================================================================
+      function stepControlAndPlant(dtRaw) {
+        const dt = clamp(dtRaw, 0.0002, DT_MAX);
+        state.dtMeasured = dt;
+
+        // 1) Medición de sensores y compuerta acel_confiable
+        const thetaRealDeg = (state.thetaRad * 180.0) / Math.PI;
+        const omegaRealDegS = (state.thetaDotRad * 180.0) / Math.PI;
+
+        const accNoise = params.sigmaAcc * gaussNoise();
+        const gyroNoise = 0.45 * gaussNoise();
+        state.thetaAcc = thetaRealDeg + accNoise;
+
+        // Norma aparente de aceleración (~1 g en reposo, perturbada por vibración o aceleración angular)
+        const dynPerturb = Math.abs(accNoise) * 0.045 + Math.abs(state.thetaDotRad) * 0.06;
+        const accNorm = 1.0 + dynPerturb * (Math.random() > 0.5 ? 1 : -1) * 0.6;
+        state.acelConfiable = Math.abs(accNorm - 1.0) < 0.15;
+
+        // 2) Filtro de Kalman de 2 estados [theta, bias]
+        const gyroMeas = omegaRealDegS + state.biasKalman + gyroNoise;
+        const rateCorr = gyroMeas - state.biasKalman;
+        state.thetaKalman += rateCorr * dt;
+
+        const p00 = state.P[0][0];
+        const p01 = state.P[0][1];
+        const p10 = state.P[1][0];
+        const p11 = state.P[1][1];
+
+        state.P[0][0] = p00 + dt * (dt * p11 - p01 - p10 + params.Q_angle);
+        state.P[0][1] = p01 - dt * p11;
+        state.P[1][0] = p10 - dt * p11;
+        state.P[1][1] = p11 + params.Q_bias * dt;
+
+        if (state.acelConfiable) {
+          const S = state.P[0][0] + params.R_measure;
+          const K0 = state.P[0][0] / S;
+          const K1 = state.P[1][0] / S;
+          const innov = state.thetaAcc - state.thetaKalman;
+
+          state.thetaKalman += K0 * innov;
+          state.biasKalman += K1 * innov;
+
+          const p00After = state.P[0][0] - K0 * p00;
+          const p01After = state.P[0][1] - K0 * p01;
+          state.P[1][0] = p10 - K1 * p00;
+          state.P[1][1] = p11 - K1 * p01;
+          state.P[0][0] = p00After;
+          state.P[0][1] = p01After;
         }
 
-        // Desplazamiento longitudinal de ruedas (en cuentas de encoder)
-        const xAccelCts = (effTorqueCmd * 2600.0 + Math.sin(simState.theta) * 950.0) - 2.2 * simState.xVel;
-        simState.xVel += xAccelCts * h;
-        simState.xPos += simState.xVel * h;
-        simState.wheelAngle += (simState.xVel / COUNTS_PER_METER) * 14.0 * h;
-      }
+        // 3) Protección de caída a 45°
+        if (state.armed && Math.abs(state.thetaKalman) > FALL_MAX_DEG) {
+          state.armed = false;
+          state.fallen = true;
+          state.integral = 0.0;
+        }
 
-      simState.simTime += dt;
+        // 4) Lazos externos (Kx, Kv) y error continuo e(t)
+        const posCts = state.xPos * CPM;
+        const velCtsS = state.xVel * CPM;
+        const posVelCorr = clamp(params.Kx * posCts + 0.001 * params.Kv * velCtsS, -5.0, 5.0);
+        state.setpoint = clamp(params.REF, -15.0, 15.0) - posVelCorr;
+        state.error = state.setpoint - state.thetaKalman;
 
-      // Actualizar métricas en vivo
-      const m = simState.metrics;
-      m.count += 1;
-      m.sumSqErr += errorActual * errorActual;
-      m.maxErr = Math.max(m.maxErr, Math.abs(errorActual));
-      if (simState.saturatedNow) m.satCount += 1;
+        // 5) PID continuo con paso dt medido, anti-windup, UI_MAX=120 y TAU_D=8 ms
+        state.uP = params.Kp * state.error;
 
-      const sign = errorActual > 0.05 ? 1 : errorActual < -0.05 ? -1 : 0;
-      if (sign !== 0 && m.prevErrSign !== 0 && sign !== m.prevErrSign) {
-        m.zeroCrossings += 1;
-      }
-      if (sign !== 0) m.prevErrSign = sign;
+        const dErrDt = (state.error - state.prevErr) / dt;
+        state.prevErr = state.error;
+        const alphaD = dt / (TAU_D + dt);
+        state.derivFilt += alphaD * (dErrDt - state.derivFilt);
+        state.uD = params.Kd * state.derivFilt;
 
-      // Guardar muestra en historial
-      simState.history.push({
-        raw: angleRaw,
-        kalman: simState.angleKalman,
-        ref: simState.refDeg,
-        err: errorActual,
-        uP: simState.uP,
-        uI: simState.uI,
-        uD: simState.uD,
-        uTotal: simState.uTotal,
-      });
-      if (simState.history.length > simState.maxHistory) {
-        simState.history.shift();
-      }
-    }
+        const uTentative = state.uP + params.Ki * state.integral + state.uD;
+        const isSaturated = Math.abs(uTentative) >= U_MAX;
+        const pushesSameDir =
+          (uTentative > 0 && state.error > 0) || (uTentative < 0 && state.error < 0);
 
-    // =========================================================================
-    // 4. RENDERIZADO DE CANVAS (ROBOT 2D + 3 GRÁFICAS)
-    // =========================================================================
-    function setupHiDPICanvas(canvas) {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      const targetW = Math.max(100, Math.floor(rect.width * dpr));
-      const targetH = Math.max(80, Math.floor(rect.height * dpr));
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-      const ctx = canvas.getContext('2d');
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      return { ctx, w: rect.width, h: rect.height };
-    }
+        if (state.armed && !(isSaturated && pushesSameDir)) {
+          state.integral += state.error * dt;
+        }
 
-    function resizeAllCanvases() {
-      ['robotCanvas', 'chartAngle', 'chartError', 'chartControl'].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) setupHiDPICanvas(el);
-      });
-    }
-
-    function drawRobotScene() {
-      const canvas = document.getElementById('robotCanvas');
-      if (!canvas) return;
-      const { ctx, w, h } = setupHiDPICanvas(canvas);
-
-      ctx.clearRect(0, 0, w, h);
-
-      // Fondo sutil de cuadrícula técnica
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
-      ctx.lineWidth = 1;
-      const gridStep = 28;
-      for (let gx = 0; gx < w; gx += gridStep) {
-        ctx.beginPath();
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, h);
-        ctx.stroke();
-      }
-      for (let gy = 0; gy < h; gy += gridStep) {
-        ctx.beginPath();
-        ctx.moveTo(0, gy);
-        ctx.lineTo(w, gy);
-        ctx.stroke();
-      }
-
-      const groundY = h - 42;
-      // Suelo
-      ctx.fillStyle = '#162033';
-      ctx.fillRect(0, groundY, w, h - groundY);
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, groundY);
-      ctx.lineTo(w, groundY);
-      ctx.stroke();
-
-      // Marcas de desplazamiento en el suelo según xPos
-      const pxPerCount = 0.08;
-      const offsetPx = (simState.xPos * pxPerCount) % 40;
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-      ctx.lineWidth = 1;
-      for (let mx = -offsetPx; mx < w + 40; mx += 40) {
-        ctx.beginPath();
-        ctx.moveTo(mx, groundY);
-        ctx.lineTo(mx, groundY + 8);
-        ctx.stroke();
-      }
-
-      // Posición horizontal centrada con desplazamiento visual acotado
-      const visualShift = Math.max(-w * 0.32, Math.min(w * 0.32, simState.xPos * pxPerCount));
-      const wheelRadius = Math.min(26, Math.max(18, h * 0.095));
-      const wheelX = w * 0.5 + visualShift;
-      const wheelY = groundY - wheelRadius;
-
-      // Línea vertical de referencia (0° o REF)
-      ctx.save();
-      ctx.setLineDash([5, 5]);
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(wheelX, wheelY);
-      const refRad = (simState.refDeg * Math.PI) / 180.0;
-      const bodyLen = Math.min(115, h * 0.42);
-      ctx.lineTo(wheelX + Math.sin(refRad) * bodyLen, wheelY - Math.cos(refRad) * bodyLen);
-      ctx.stroke();
-      ctx.restore();
-
-      // Cuerpo del péndulo invertido
-      ctx.save();
-      ctx.translate(wheelX, wheelY);
-      ctx.rotate(simState.theta);
-
-      const bodyW = 24;
-      ctx.fillStyle = simState.fallen ? 'rgba(244, 63, 94, 0.25)' : 'rgba(56, 189, 248, 0.22)';
-      ctx.strokeStyle = simState.fallen ? '#f43f5e' : simState.saturatedNow ? '#f59e0b' : '#38bdf8';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.roundRect(-bodyW / 2, -bodyLen, bodyW, bodyLen, 7);
-      ctx.fill();
-      ctx.stroke();
-
-      // Módulo MPU6050 en la parte superior del chasis
-      ctx.fillStyle = '#1e293b';
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(-10, -bodyLen + 10, 20, 14);
-      ctx.strokeRect(-10, -bodyLen + 10, 20, 14);
-
-      // Centro de masa (m, l)
-      const comY = -bodyLen * 0.62;
-      ctx.fillStyle = '#f59e0b';
-      ctx.beginPath();
-      ctx.arc(0, comY, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-
-      // Rueda con rotación visible
-      ctx.save();
-      ctx.translate(wheelX, wheelY);
-      ctx.fillStyle = '#0f172a';
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, wheelRadius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.rotate(simState.wheelAngle);
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-wheelRadius + 4, 0);
-      ctx.lineTo(wheelRadius - 4, 0);
-      ctx.moveTo(0, -wheelRadius + 4);
-      ctx.lineTo(0, wheelRadius - 4);
-      ctx.stroke();
-      ctx.restore();
-
-      // Etiqueta superior en canvas
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = '11px "JetBrains Mono", monospace';
-      ctx.fillText(
-        `θ_físico: ${((simState.theta * 180) / Math.PI).toFixed(1)}° | REF: ${simState.refDeg.toFixed(1)}°`,
-        12,
-        20
-      );
-      if (simState.fallen) {
-        ctx.fillStyle = '#fb7185';
-        ctx.font = 'bold 12px "JetBrains Mono", monospace';
-        ctx.fillText('ALERTA: |θ| > 45° — MOTORES DESARMADOS', 12, 38);
-      } else if (simState.saturatedNow) {
-        ctx.fillStyle = '#fbbf24';
-        ctx.font = 'bold 12px "JetBrains Mono", monospace';
-        ctx.fillText('SATURACIÓN PID (±235)', 12, 38);
-      }
-    }
-
-    function drawSeriesChart(canvasId, seriesDefs, fixedBounds = null) {
-      const canvas = document.getElementById(canvasId);
-      if (!canvas) return;
-      const { ctx, w, h } = setupHiDPICanvas(canvas);
-
-      ctx.clearRect(0, 0, w, h);
-
-      const padL = 34;
-      const padR = 8;
-      const padT = 10;
-      const padB = 18;
-      const plotW = Math.max(10, w - padL - padR);
-      const plotH = Math.max(10, h - padT - padB);
-
-      const data = simState.history;
-      let minV = fixedBounds ? fixedBounds[0] : Infinity;
-      let maxV = fixedBounds ? fixedBounds[1] : -Infinity;
-
-      if (!fixedBounds) {
-        if (data.length === 0) {
-          minV = -10;
-          maxV = 10;
+        if (params.Ki > 0) {
+          const maxInt = UI_MAX / params.Ki;
+          state.integral = clamp(state.integral, -maxInt, maxInt);
         } else {
-          for (let i = 0; i < data.length; i++) {
-            for (const s of seriesDefs) {
-              const val = data[i][s.key];
-              if (val < minV) minV = val;
-              if (val > maxV) maxV = val;
+          state.integral = clamp(state.integral, -50.0, 50.0);
+        }
+        state.uI = clamp(params.Ki * state.integral, -UI_MAX, UI_MAX);
+
+        const uRaw = state.uP + state.uI + state.uD;
+        state.uTotal = clamp(uRaw, -U_MAX, U_MAX);
+
+        // 6) Control diferencial u_yaw y compensación de zona muerta TB6612FNG
+        state.yawDiffCts += (state.uYaw * 0.35 - state.yawDiffCts * 0.6) * dt;
+        state.uYaw = clamp(params.Kp_yaw * state.yawDiffCts, -U_YAW_MAX, U_YAW_MAX);
+
+        let forceN = 0.0;
+        if (state.armed) {
+          const uMot = -state.uTotal;
+          const comp = Math.abs(uMot) > 0.5 ? PWM_MINIMO : 0.0;
+          const pwmMag = clamp(Math.abs(uMot) + comp, 0.0, 255.0);
+          const pwmSigned = (uMot >= 0 ? 1.0 : -1.0) * pwmMag;
+          state.pwmCmd = Math.round(pwmSigned);
+
+          // Conversión de señal PWM a fuerza horizontal sobre el chasis/ruedas
+          forceN = (pwmSigned / 255.0) * 7.5;
+        } else {
+          state.pwmCmd = 0;
+          state.uTotal = 0.0;
+          state.uP = 0.0;
+          state.uI = 0.0;
+          state.uD = 0.0;
+        }
+
+        // 7) Integración física acoplada del péndulo invertido sobre ruedas
+        const subSteps = 4;
+        const h = dt / subSteps;
+        const m = Math.max(0.05, params.mBody);
+        const M = Math.max(0.05, params.MWheels);
+        const l = Math.max(0.02, params.lCom);
+        const Ibody = (1.0 / 3.0) * m * Math.pow(2.0 * l, 2.0);
+        const dampVisc = params.Kf;
+
+        for (let i = 0; i < subSteps; i++) {
+          const sinT = Math.sin(state.thetaRad);
+          const cosT = Math.cos(state.thetaRad);
+          const totM = M + m;
+          const totI = Ibody + m * l * l;
+
+          const rhsX = forceN - dampVisc * state.xVel + m * l * state.thetaDotRad * state.thetaDotRad * sinT;
+          const rhsTh = m * G_ACC * l * sinT - 0.015 * state.thetaDotRad;
+
+          const denom = totM * totI - Math.pow(m * l * cosT, 2.0);
+          const xAcc = (totI * rhsX - m * l * cosT * rhsTh) / Math.max(1e-4, denom);
+          const thAcc = (totM * rhsTh - m * l * cosT * rhsX) / Math.max(1e-4, denom);
+
+          state.xVel += xAcc * h;
+          state.xPos += state.xVel * h;
+          state.thetaDotRad += thAcc * h;
+          state.thetaRad += state.thetaDotRad * h;
+          state.wheelAngle += (state.xVel / WHEEL_R) * h;
+
+          // Tope físico del suelo a ±80°
+          const maxPhysRad = (80.0 * Math.PI) / 180.0;
+          if (Math.abs(state.thetaRad) > maxPhysRad) {
+            state.thetaRad = Math.sign(state.thetaRad) * maxPhysRad;
+            state.thetaDotRad = 0.0;
+          }
+        }
+
+        // 8) Acumulación de métricas y buffer de gráficas
+        state.simTime += dt;
+        state.sampleCount += 1;
+        state.sumSqErr += state.error * state.error;
+
+        const signNow = state.error > 0.05 ? 1 : state.error < -0.05 ? -1 : 0;
+        if (signNow !== 0 && state.prevSign !== 0 && signNow !== state.prevSign) {
+          state.zeroCrossings += 1;
+        }
+        if (signNow !== 0) state.prevSign = signNow;
+
+        state.hist.push({
+          thReal: thetaRealDeg,
+          thAcc: state.thetaAcc,
+          thKal: state.thetaKalman,
+          sp: state.setpoint,
+          err: state.error,
+          uP: state.uP,
+          uI: state.uI,
+          uD: state.uD,
+          uTotal: state.uTotal,
+        });
+        if (state.hist.length > state.histMax) {
+          state.hist.shift();
+        }
+      }
+
+      // =====================================================================
+      // 6. DIBUJO EN CANVAS 2D (ROBOT Y GRÁFICAS)
+      // =====================================================================
+      const cvRobot = document.getElementById('cv-robot');
+      const cvAng = document.getElementById('cv-ang');
+      const cvErr = document.getElementById('cv-err');
+      const cvPid = document.getElementById('cv-pid');
+      const cvUt = document.getElementById('cv-ut');
+
+      function fitCanvas(cv) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = cv.getBoundingClientRect();
+        const w = Math.max(120, Math.floor(rect.width * dpr));
+        const h = Math.max(60, Math.floor(rect.height * dpr));
+        if (cv.width !== w || cv.height !== h) {
+          cv.width = w;
+          cv.height = h;
+        }
+        return { ctx: cv.getContext('2d'), w, h, dpr };
+      }
+
+      function resizeCanvases() {
+        [cvRobot, cvAng, cvErr, cvPid, cvUt].forEach(fitCanvas);
+      }
+
+      function cssVar(name) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      }
+
+      function drawRobot() {
+        const { ctx, w, h, dpr } = fitCanvas(cvRobot);
+        ctx.clearRect(0, 0, w, h);
+
+        const fg = cssVar('--fg');
+        const mu = cssVar('--mu');
+        const ln = cssVar('--ln');
+        const ac = cssVar('--ac');
+        const rd = cssVar('--rd');
+        const am = cssVar('--am');
+
+        const groundY = h - 36 * dpr;
+        const wheelR = 20 * dpr;
+        const wheelY = groundY - wheelR;
+
+        // Desplazamiento visual cíclico para ver movimiento longitudinal continuo
+        const wrapSpan = Math.max(160 * dpr, w - 140 * dpr);
+        const posPx = ((state.xPos * 260 * dpr) % wrapSpan + wrapSpan) % wrapSpan;
+        const centerX = 70 * dpr + posPx;
+
+        // Suelo y marcas de desplazamiento
+        ctx.strokeStyle = ln;
+        ctx.lineWidth = 2 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.lineTo(w, groundY);
+        ctx.stroke();
+
+        const tickStep = 36 * dpr;
+        const tickShift = ((state.xPos * 260 * dpr) % tickStep + tickStep) % tickStep;
+        ctx.strokeStyle = mu;
+        ctx.lineWidth = 1 * dpr;
+        for (let x = -tickShift; x < w; x += tickStep) {
+          ctx.beginPath();
+          ctx.moveTo(x, groundY);
+          ctx.lineTo(x, groundY + 6 * dpr);
+          ctx.stroke();
+        }
+
+        // Línea de referencia (setpoint)
+        const poleLen = Math.min(125 * dpr, Math.max(65 * dpr, params.lCom * 820 * dpr));
+        const spRad = (state.setpoint * Math.PI) / 180.0;
+        ctx.save();
+        ctx.setLineDash([5 * dpr, 5 * dpr]);
+        ctx.strokeStyle = am;
+        ctx.lineWidth = 1.5 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(centerX, wheelY);
+        ctx.lineTo(centerX + Math.sin(spRad) * poleLen, wheelY - Math.cos(spRad) * poleLen);
+        ctx.stroke();
+        ctx.restore();
+
+        // Chasis / péndulo invertido
+        ctx.save();
+        ctx.translate(centerX, wheelY);
+        ctx.rotate(state.thetaRad);
+
+        ctx.fillStyle = state.fallen ? rd : state.armed ? ac : mu;
+        ctx.beginPath();
+        ctx.roundRect(-7 * dpr, -poleLen, 14 * dpr, poleLen, 6 * dpr);
+        ctx.fill();
+
+        // Centro de masa
+        ctx.fillStyle = am;
+        ctx.beginPath();
+        ctx.arc(0, -poleLen * 0.75, 4.5 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Rueda con radio de giro visible
+        ctx.save();
+        ctx.translate(centerX, wheelY);
+        ctx.fillStyle = cssVar('--cd');
+        ctx.strokeStyle = fg;
+        ctx.lineWidth = 2.5 * dpr;
+        ctx.beginPath();
+        ctx.arc(0, 0, wheelR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.rotate(state.wheelAngle);
+        ctx.strokeStyle = ac;
+        ctx.lineWidth = 2 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(-wheelR + 3 * dpr, 0);
+        ctx.lineTo(wheelR - 3 * dpr, 0);
+        ctx.moveTo(0, -wheelR + 3 * dpr);
+        ctx.lineTo(0, wheelR - 3 * dpr);
+        ctx.stroke();
+        ctx.restore();
+
+        // Etiqueta superior izquierda
+        ctx.fillStyle = mu;
+        ctx.font = `${11 * dpr}px "JetBrains Mono", monospace`;
+        ctx.fillText(
+          `x: ${state.xPos.toFixed(2)} m (${Math.round(state.xPos * CPM)} cts) · v: ${state.xVel.toFixed(2)} m/s`,
+          12 * dpr,
+          18 * dpr
+        );
+      }
+
+      function drawSeriesChart(cv, seriesDefs, fixedRange) {
+        const { ctx, w, h, dpr } = fitCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+
+        const ln = cssVar('--ln');
+        const mu = cssVar('--mu');
+        const padL = 36 * dpr;
+        const padR = 8 * dpr;
+        const padT = 8 * dpr;
+        const padB = 10 * dpr;
+        const pw = Math.max(10, w - padL - padR);
+        const ph = Math.max(10, h - padT - padB);
+
+        let minV = Infinity;
+        let maxV = -Infinity;
+
+        if (fixedRange) {
+          minV = fixedRange[0];
+          maxV = fixedRange[1];
+        } else {
+          for (let i = 0; i < state.hist.length; i++) {
+            const pt = state.hist[i];
+            for (let s = 0; s < seriesDefs.length; s++) {
+              const v = pt[seriesDefs[s].key];
+              if (v < minV) minV = v;
+              if (v > maxV) maxV = v;
             }
           }
-          if (Math.abs(maxV - minV) < 1e-3) {
-            minV -= 1;
-            maxV += 1;
+          if (!Number.isFinite(minV) || !Number.isFinite(maxV) || Math.abs(maxV - minV) < 1e-3) {
+            minV = -5;
+            maxV = 5;
           } else {
             const margin = (maxV - minV) * 0.12;
             minV -= margin;
             maxV += margin;
           }
         }
-      }
 
-      const toY = (val) => {
-        const norm = (val - minV) / (maxV - minV);
-        return padT + (1 - Math.max(0, Math.min(1, norm))) * plotH;
-      };
+        const mapY = (val) => {
+          const norm = clamp((val - minV) / (maxV - minV), 0, 1);
+          return padT + (1 - norm) * ph;
+        };
 
-      // Línea de cero si está dentro del rango
-      if (minV <= 0 && maxV >= 0) {
-        const yZero = toY(0);
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(padL, yZero);
-        ctx.lineTo(w - padR, yZero);
-        ctx.stroke();
-      }
+        // Rejilla horizontal y etiquetas
+        ctx.strokeStyle = ln;
+        ctx.lineWidth = 1 * dpr;
+        ctx.fillStyle = mu;
+        ctx.font = `${9.5 * dpr}px "JetBrains Mono", monospace`;
 
-      // Ejes y etiquetas mín / máx
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '9px "JetBrains Mono", monospace';
-      ctx.fillText(maxV.toFixed(1), 3, padT + 7);
-      ctx.fillText(minV.toFixed(1), 3, padT + plotH);
-
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
-      ctx.beginPath();
-      ctx.moveTo(padL, padT);
-      ctx.lineTo(padL, padT + plotH);
-      ctx.lineTo(w - padR, padT + plotH);
-      ctx.stroke();
-
-      if (data.length < 2) return;
-
-      const maxPts = simState.maxHistory;
-      for (const s of seriesDefs) {
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.width || 1.6;
-        ctx.beginPath();
-        for (let i = 0; i < data.length; i++) {
-          const xPx = padL + (i / (maxPts - 1)) * plotW;
-          const yPx = toY(data[i][s.key]);
-          if (i === 0) ctx.moveTo(xPx, yPx);
-          else ctx.lineTo(xPx, yPx);
-        }
-        ctx.stroke();
-      }
-    }
-
-    function updateHUDAndMetrics() {
-      document.getElementById('hud-theta').textContent = `${simState.angleKalman.toFixed(2)}°`;
-      document.getElementById('hud-pos').textContent = `${Math.round(simState.xPos)}`;
-      document.getElementById('hud-utotal').textContent = `${simState.uTotal.toFixed(1)}`;
-      document.getElementById('hud-pwm').textContent = `${simState.lastPwm}`;
-
-      const badgeSat = document.getElementById('badge-sat');
-      if (simState.saturatedNow) {
-        badgeSat.textContent = 'SATURACIÓN: ±235 ACTIVA';
-        badgeSat.className =
-          'px-3 py-1 rounded-full text-xs font-mono-code font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40';
-      } else {
-        badgeSat.textContent = 'SATURACIÓN: NORMAL';
-        badgeSat.className =
-          'px-3 py-1 rounded-full text-xs font-mono-code font-semibold bg-lab-card text-lab-muted border border-lab-border';
-      }
-
-      const badgeCaida = document.getElementById('badge-caida');
-      badgeCaida.classList.toggle('hidden', !simState.fallen);
-
-      const m = simState.metrics;
-      const rms = m.count > 0 ? Math.sqrt(m.sumSqErr / m.count) : 0;
-      const elapsed = Math.max(0.1, simState.simTime);
-      const crossRate = m.zeroCrossings / elapsed;
-      const satPct = m.count > 0 ? (m.satCount / m.count) * 100 : 0;
-
-      document.getElementById('metric-rms').textContent = `${rms.toFixed(2)}°`;
-      document.getElementById('metric-max').textContent = `${m.maxErr.toFixed(2)}°`;
-      document.getElementById('metric-cross').textContent = `${crossRate.toFixed(2)}`;
-      document.getElementById('metric-sat').textContent = `${satPct.toFixed(1)}%`;
-
-      updateManualSliderReadout();
-    }
-
-    function animationLoop(nowMs) {
-      if (simState.lastFrameMs === null) {
-        simState.lastFrameMs = nowMs;
-      }
-      // Limitar delta de frame a 50 ms para estabilidad en pestañas inactivas
-      const frameDt = Math.min(0.05, Math.max(0, (nowMs - simState.lastFrameMs) / 1000.0));
-      simState.lastFrameMs = nowMs;
-
-      // Solo avanzar simulación si la pestaña del simulador está visible
-      const simVisible = !document.getElementById('view-simulador').classList.contains('hidden');
-      if (simVisible) {
-        simState.stepAccum += frameDt;
-        // Evitar acumulación excesiva si el muestreo es lento (ej. 40 ms)
-        const maxStepsPerFrame = 12;
-        let stepsDone = 0;
-        while (simState.stepAccum >= simState.Ts && stepsDone < maxStepsPerFrame) {
-          stepDiscreteControl(simState.Ts);
-          simState.stepAccum -= simState.Ts;
-          stepsDone++;
+        for (let g = 0; g <= 2; g++) {
+          const frac = g / 2;
+          const val = maxV - frac * (maxV - minV);
+          const y = padT + frac * ph;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(w - padR, y);
+          ctx.stroke();
+          ctx.fillText(val.toFixed(Math.abs(maxV - minV) < 10 ? 1 : 0), 3 * dpr, y + 3 * dpr);
         }
 
-        drawRobotScene();
-        drawSeriesChart('chartAngle', [
-          { key: 'raw', color: '#64748b', width: 1.1 },
-          { key: 'kalman', color: '#10b981', width: 2.0 },
-          { key: 'ref', color: '#f59e0b', width: 1.4 },
-        ]);
-        drawSeriesChart('chartError', [{ key: 'err', color: '#f43f5e', width: 1.8 }]);
-        drawSeriesChart('chartControl', [
-          { key: 'uP', color: '#fb7185', width: 1.3 },
-          { key: 'uI', color: '#34d399', width: 1.3 },
-          { key: 'uD', color: '#38bdf8', width: 1.3 },
-          { key: 'uTotal', color: '#fcd34d', width: 2.0 },
-        ]);
-        updateHUDAndMetrics();
+        if (minV < 0 && maxV > 0) {
+          const yZero = mapY(0);
+          ctx.strokeStyle = mu;
+          ctx.setLineDash([3 * dpr, 3 * dpr]);
+          ctx.beginPath();
+          ctx.moveTo(padL, yZero);
+          ctx.lineTo(w - padR, yZero);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        if (state.hist.length < 2) return;
+
+        seriesDefs.forEach((sDef) => {
+          ctx.strokeStyle = sDef.color;
+          ctx.lineWidth = (sDef.width || 1.6) * dpr;
+          ctx.beginPath();
+          for (let i = 0; i < state.hist.length; i++) {
+            const x = padL + (i / (state.histMax - 1)) * pw;
+            const y = mapY(state.hist[i][sDef.key]);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        });
       }
 
-      requestAnimationFrame(animationLoop);
-    }
+      function updateTelemetryUI() {
+        const thRealDeg = (state.thetaRad * 180.0) / Math.PI;
+        const rmsDeg = state.sampleCount > 0 ? Math.sqrt(state.sumSqErr / state.sampleCount) : 0;
+        const crossPerSec = state.simTime > 0.05 ? state.zeroCrossings / state.simTime : 0;
+        const posCts = Math.round(state.xPos * CPM);
 
-    window.addEventListener('resize', () => {
-      resizeAllCanvases();
-    });
+        document.getElementById('k-th-real').textContent = `${thRealDeg.toFixed(2)}°`;
+        document.getElementById('k-th-acc').textContent = `${state.thetaAcc.toFixed(2)}°`;
+        document.getElementById('k-th-kal').textContent = `${state.thetaKalman.toFixed(2)}°`;
+        document.getElementById('k-sp').textContent = `${state.setpoint.toFixed(2)}°`;
+        document.getElementById('k-err').textContent = `${state.error.toFixed(2)}°`;
+        document.getElementById('k-ut').textContent = `${state.uTotal.toFixed(1)}`;
+        document.getElementById('k-rms').textContent = `${rmsDeg.toFixed(2)}°`;
+        document.getElementById('k-pos').textContent = `${posCts}`;
 
-    window.addEventListener('DOMContentLoaded', () => {
-      syncParams();
-      resizeAllCanvases();
-      requestAnimationFrame(animationLoop);
-    });
+        document.getElementById('leg-ang').textContent = `Kal ${state.thetaKalman.toFixed(1)}° | SP ${state.setpoint.toFixed(1)}°`;
+        document.getElementById('leg-err').textContent = `e=${state.error.toFixed(2)}° | x/s=${crossPerSec.toFixed(2)}`;
+        document.getElementById('leg-pid').textContent = `P:${state.uP.toFixed(0)} I:${state.uI.toFixed(0)} D:${state.uD.toFixed(0)}`;
+        document.getElementById('leg-ut').textContent = `u=${state.uTotal.toFixed(1)} (PWM ${state.pwmCmd})`;
+
+        const bState = document.getElementById('b-state');
+        const btnArm = document.getElementById('btn-arm');
+        if (state.fallen) {
+          bState.textContent = 'CAÍDA (>45°)';
+          bState.className = 'badge err';
+          btnArm.textContent = 'Armar';
+        } else if (state.armed) {
+          bState.textContent = 'ARMADO';
+          bState.className = 'badge ok';
+          btnArm.textContent = 'Desarmar';
+        } else {
+          bState.textContent = 'DESARMADO';
+          bState.className = 'badge warn';
+          btnArm.textContent = 'Armar';
+        }
+
+        const bGate = document.getElementById('b-gate');
+        bGate.textContent = `acel_confiable: ${state.acelConfiable ? 'SÍ' : 'NO'}`;
+        bGate.className = state.acelConfiable ? 'badge ok' : 'badge warn';
+
+        document.getElementById('b-dt').textContent = `dt: ${(state.dtMeasured * 1000).toFixed(2)} ms`;
+        document.getElementById('b-pwm').textContent = `PWM: ${state.pwmCmd}`;
+
+        document.getElementById('ro-info').textContent =
+          `Kalman bias: ${state.biasKalman.toFixed(3)} °/s · Integral I: ${state.integral.toFixed(3)} °·s · u_yaw: ${state.uYaw.toFixed(1)} · Tiempo sim: ${state.simTime.toFixed(1)} s`;
+      }
+
+      // =====================================================================
+      // 7. BUCLE PRINCIPAL DE ANIMACIÓN Y TIEMPO REAL
+      // =====================================================================
+      function frameLoop(nowMs) {
+        if (state.lastFrameTime === null) {
+          state.lastFrameTime = nowMs;
+        }
+        const elapsedSec = Math.min(0.05, Math.max(0.0005, (nowMs - state.lastFrameTime) / 1000.0));
+        state.lastFrameTime = nowMs;
+
+        const simVisible = !sections.sim.hidden;
+        if (simVisible && !state.paused) {
+          state.loopAccSec += elapsedSec;
+          const stepPeriod = 1.0 / Math.max(20, params.freq);
+          let subCount = 0;
+          while (state.loopAccSec >= stepPeriod && subCount < 24) {
+            stepControlAndPlant(stepPeriod);
+            state.loopAccSec -= stepPeriod;
+            subCount++;
+          }
+        }
+
+        if (simVisible) {
+          drawRobot();
+          drawSeriesChart(cvAng, [
+            { key: 'thAcc', color: cssVar('--mu'), width: 1.1 },
+            { key: 'thReal', color: cssVar('--bl'), width: 1.4 },
+            { key: 'thKal', color: cssVar('--ac'), width: 2.0 },
+            { key: 'sp', color: cssVar('--am'), width: 1.5 },
+          ]);
+          drawSeriesChart(cvErr, [{ key: 'err', color: cssVar('--rd'), width: 1.8 }]);
+          drawSeriesChart(cvPid, [
+            { key: 'uP', color: cssVar('--rd'), width: 1.4 },
+            { key: 'uI', color: cssVar('--ac'), width: 1.4 },
+            { key: 'uD', color: cssVar('--bl'), width: 1.4 },
+          ]);
+          drawSeriesChart(cvUt, [{ key: 'uTotal', color: cssVar('--vi'), width: 2.0 }], [-U_MAX, U_MAX]);
+          updateTelemetryUI();
+        }
+
+        requestAnimationFrame(frameLoop);
+      }
+
+      window.addEventListener('resize', resizeCanvases);
+      window.addEventListener('DOMContentLoaded', () => {
+        resetSimulation();
+        resizeCanvases();
+        requestAnimationFrame(frameLoop);
+      });
+    })();
   </script>
 </body>
 </html>
